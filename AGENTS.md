@@ -30,7 +30,7 @@
 - **菜单栏表达。** 菜单栏里的项用图标表达，状态变化用同一图标的变体。
 - **注释。** 用命名和结构表达意图，注释只留给代码说不出的原因。
 - **验证程序。** 放在 `spikes/`，结论写回 `docs/mlp.md`，对应模块落地后删除。
-- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|gain 包名 0.5|band 5 6|preset 平直|limiter on>` 不经界面驱动正在运行的混音器。
+- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|gain 包名 0.5|band 5 6|preset 平直|limiter on|panel show|mute output on|mute 包名 on>` 不经界面驱动正在运行的混音器和面板，面板尺寸可配合 `CGWindowListCopyWindowInfo` 读回。
 - **音频回归。** 改 `Sources/AudioDSP` 后跑 `scripts/dsp-check.sh`。改混音引擎或 `MixerStore` 后跑 `scripts/mixer-check.sh`，它会放约 20 秒小音量测试音，结束时恢复混音开关。
 
 ## 已踩过的坑

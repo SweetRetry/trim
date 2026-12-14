@@ -44,7 +44,7 @@ enum Snapshot {
         let charging = Status(power: Power(level: 45, source: .adapter(charging: true), lowPowerMode: false, minutesRemaining: 48), wifi: .connected(bars: 2, ssid: nil))
 
         let scenes: [(String, AnyView)] = [
-            ("扬声器，无上限", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [monitor], status: battery, canReadNetworkName: true))),
+            ("扬声器，无上限，没有应用发声", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), mixer: MixerState(phase: .running), displays: [monitor], status: battery, canReadNetworkName: true))),
             ("耳机，上限 65%，已超时，混音开启", AnyView(PanelContent(
                 output: OutputState(devices: devices, currentID: 2, caps: ["airpods": 0.65], exposure: Exposure(day: Exposure.today(), loudSeconds: 75 * 60)),
                 mixer: MixerState(phase: .running, apps: [
@@ -66,7 +66,7 @@ enum Snapshot {
             ("HUD", AnyView(VStack(spacing: 4) {
                 HUDView(symbol: "sun.max.fill", level: 0.6, message: "")
                 HUDView(symbol: "speaker.wave.3.fill", level: 0.25, message: "")
-                HUDView(symbol: "ear.trianglebadge.exclamationmark", level: nil, message: "今天高音量已超过 \(Exposure.dailyLimit / 60) 分钟")
+                HUDView(symbol: "ear.trianglebadge.exclamationmark", level: nil, message: "今日高音量收听已超过 \(Exposure.dailyLimit / 60) 分钟")
             }.padding(12))),
         ]
 
@@ -100,7 +100,7 @@ enum Snapshot {
         let gains: [Float] = [1, 0.35, 1, 0.6, 0.2, 1]
         let running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil }.prefix(gains.count)
         return zip(running, gains).map { app, gain in
-            AudioApp(id: app.bundleIdentifier!, name: app.localizedName ?? "", pid: app.processIdentifier, isPlaying: gain > 0.5, gain: gain)
+            AudioApp(id: app.bundleIdentifier!, name: app.localizedName ?? "", pid: app.processIdentifier, isPlaying: gain > 0.5, gain: gain, isMuted: gain == 0.6)
         }
     }
 

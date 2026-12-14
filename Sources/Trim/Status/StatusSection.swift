@@ -21,6 +21,7 @@ struct StatusSection: View {
             HStack(spacing: 6) {
                 Image(systemName: symbol(power))
                     .font(.system(size: 13, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(color(power.tone))
                     .frame(width: 26, height: 26)
                 Text("\(power.level)%")

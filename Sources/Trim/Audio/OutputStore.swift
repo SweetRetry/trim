@@ -76,6 +76,13 @@ final class OutputStore: ObservableObject {
     func setVolume(_ volume: Float) {
         guard let device = state.current else { return }
         Hardware.write(device.id, Hardware.virtualMainVolume, Hardware.output, min(volume, state.currentCap ?? 1))
+        if device.isMuted { Hardware.write(device.id, kAudioDevicePropertyMute, Hardware.output, UInt32(0)) }
+        reloadVolume(device.id)
+    }
+
+    func setMuted(_ isMuted: Bool) {
+        guard let device = state.current else { return }
+        Hardware.write(device.id, kAudioDevicePropertyMute, Hardware.output, UInt32(isMuted ? 1 : 0))
         reloadVolume(device.id)
     }
 
@@ -93,6 +100,9 @@ final class OutputStore: ObservableObject {
             deviceListeners[id] = [
                 PropertyListener(id, Hardware.virtualMainVolume, Hardware.output) { [weak self] in
                     self?.enforceCap(id)
+                    DispatchQueue.main.async { self?.reloadVolume(id) }
+                },
+                PropertyListener(id, kAudioDevicePropertyMute, Hardware.output) { [weak self] in
                     DispatchQueue.main.async { self?.reloadVolume(id) }
                 },
                 PropertyListener(id, kAudioDevicePropertyDataSource, Hardware.output) { [weak self] in
@@ -120,6 +130,7 @@ final class OutputStore: ObservableObject {
     private func reloadVolume(_ id: AudioDeviceID) {
         guard let index = state.devices.firstIndex(where: { $0.id == id }) else { return }
         state.devices[index].volume = Hardware.read(id, Hardware.virtualMainVolume, Hardware.output, as: Float32.self)
+        state.devices[index].isMuted = Hardware.read(id, kAudioDevicePropertyMute, Hardware.output, as: UInt32.self) == 1
     }
 
     private func sampleExposure() {

@@ -12,8 +12,10 @@ struct AudioApp: Identifiable, Equatable {
     var processes: [AudioObjectID] = []
     var isPlaying = false
     var gain: Float
+    var isMuted = false
 
-    var isAttenuated: Bool { gain < 0.995 }
+    var output: Float { isMuted ? 0 : gain }
+    var isAttenuated: Bool { isMuted || gain < 0.995 }
 }
 
 enum Equalizer {
@@ -47,6 +49,7 @@ final class MixerStore: ObservableObject {
     private var engine: MixerEngine?
     private let control = DispatchQueue(label: "trim.mixer")
     private var gains: [String: Float]
+    private var muted: Set<String>
     private var tapped: Set<String> = []
     private var isAnythingPlaying = false
     private var vitals = Vitals()
@@ -74,12 +77,14 @@ final class MixerStore: ObservableObject {
     private enum Key {
         static let enabled = "mixerEnabled"
         static let gains = "appGains"
+        static let muted = "mutedApps"
         static let bands = "equalizerBands"
         static let limiter = "limiterEnabled"
     }
 
     init() {
         gains = (defaults.dictionary(forKey: Key.gains) as? [String: Double] ?? [:]).mapValues(Float.init)
+        muted = Set(defaults.stringArray(forKey: Key.muted) ?? [])
         if let bands = defaults.array(forKey: Key.bands) as? [Double], bands.count == state.bands.count { state.bands = bands.map(Float.init) }
         state.limiter = defaults.bool(forKey: Key.limiter)
         if defaults.bool(forKey: Key.enabled) { start() }
@@ -93,8 +98,20 @@ final class MixerStore: ObservableObject {
     func setGain(_ appID: String, _ gain: Float) {
         gains[appID] = gain > 0.995 ? nil : gain
         defaults.set(gains.mapValues(Double.init), forKey: Key.gains)
+        store(appID, isMuted: false)
         if let index = state.apps.firstIndex(where: { $0.id == appID }) { state.apps[index].gain = gain }
         rebuild()
+    }
+
+    func setMuted(_ appID: String, _ isMuted: Bool) {
+        store(appID, isMuted: isMuted)
+        rebuild()
+    }
+
+    private func store(_ appID: String, isMuted: Bool) {
+        if isMuted { muted.insert(appID) } else { muted.remove(appID) }
+        defaults.set(Array(muted), forKey: Key.muted)
+        if let index = state.apps.firstIndex(where: { $0.id == appID }) { state.apps[index].isMuted = isMuted }
     }
 
     func setBand(_ index: Int, _ decibels: Float) {
@@ -163,7 +180,7 @@ final class MixerStore: ObservableObject {
             let isPlaying = Hardware.read(object, kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1
             isAnythingPlaying = isAnythingPlaying || isPlaying
             guard case .app(let id, let name, let pid) = client else { continue }
-            var entry = apps[id] ?? AudioApp(id: id, name: name, pid: pid, gain: gains[id] ?? 1)
+            var entry = apps[id] ?? AudioApp(id: id, name: name, pid: pid, gain: gains[id] ?? 1, isMuted: muted.contains(id))
             entry.processes.append(object)
             entry.isPlaying = entry.isPlaying || isPlaying
             apps[id] = entry
@@ -209,7 +226,7 @@ final class MixerStore: ObservableObject {
             vitals.restarts += 1
             if vitals.restarts > Vitals.restartsBeforeGivingUp {
                 release()
-                state.phase = .failed("没有响应，已停用并恢复原声。关掉再打开可重试")
+                state.phase = .failed("无响应，已停用并恢复原始音频。关闭后重新开启以重试")
             } else {
                 restart()
             }
@@ -231,7 +248,7 @@ final class MixerStore: ObservableObject {
               let outputUID = Hardware.string(outputID, kAudioDevicePropertyDeviceUID)
         else { return }
         let sources = state.apps.filter { $0.isAttenuated || tapped.contains($0.id) }.prefix(Int(TrimMaxSources) - 1)
-        let plan = MixerEngine.Plan(outputUID: outputUID, sources: sources.map { MixerEngine.Source(appID: $0.id, processes: $0.processes, gain: $0.gain) })
+        let plan = MixerEngine.Plan(outputUID: outputUID, sources: sources.map { MixerEngine.Source(appID: $0.id, processes: $0.processes, gain: $0.output) })
         tapped = Set(plan.sources.map(\.appID))
         let bands = state.bands, limiter = state.limiter
 

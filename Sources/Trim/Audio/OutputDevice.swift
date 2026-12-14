@@ -9,6 +9,7 @@ struct OutputDevice: Identifiable, Equatable {
     let name: String
     let kind: Kind
     var volume: Float?
+    var isMuted = false
 
     var symbol: String {
         switch kind {
@@ -42,6 +43,7 @@ extension OutputDevice {
         default:
             kind = .other
         }
-        self.init(id: id, uid: uid, name: name, kind: kind, volume: Hardware.read(id, Hardware.virtualMainVolume, Hardware.output, as: Float32.self))
+        self.init(id: id, uid: uid, name: name, kind: kind, volume: Hardware.read(id, Hardware.virtualMainVolume, Hardware.output, as: Float32.self),
+                  isMuted: Hardware.read(id, kAudioDevicePropertyMute, Hardware.output, as: UInt32.self) == 1)
     }
 }
