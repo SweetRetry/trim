@@ -79,9 +79,9 @@ final class OutputStore: ObservableObject {
         reloadVolume(device.id)
     }
 
-    func toggleCap() {
-        guard let device = state.current, let volume = device.volume else { return }
-        state.caps[device.uid] = state.caps[device.uid] == nil ? max(volume, 0.05) : nil
+    func setCap(_ cap: Float?) {
+        guard let device = state.current, device.volume != nil else { return }
+        state.caps[device.uid] = cap
         defaults.set(state.caps.mapValues(Double.init), forKey: Key.caps)
         enforceCaps()
     }
