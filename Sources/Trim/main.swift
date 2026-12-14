@@ -1,0 +1,94 @@
+import AppKit
+import Combine
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private let status = StatusStore()
+    private let output = OutputStore()
+    private let mixer = MixerStore()
+    private let displays = DisplayStore()
+    private let mediaKeys = MediaKeys()
+    private let hud = HUD()
+    private var controller: StatusItemController?
+    private var exposureWatch: AnyCancellable?
+    private let stateRequests = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        mediaKeys.handler = { [unowned self] in self.handle($0) }
+        signal(SIGUSR1, SIG_IGN)
+        stateRequests.setEventHandler { [unowned self] in
+            try? self.stateReport().write(to: StateReport.file, atomically: true, encoding: .utf8)
+        }
+        stateRequests.resume()
+        Remote.listen { [unowned self] in self.run($0) }
+        controller = StatusItemController(status: status, panel: PanelView(status: status, output: output, mixer: mixer, displays: displays, mediaKeys: mediaKeys))
+        exposureWatch = output.$state.map(\.exposure.isOver).removeDuplicates().dropFirst().filter { $0 }.sink { [hud] _ in
+            hud.show(symbol: "ear.trianglebadge.exclamationmark", message: "今天高音量已超过 \(Exposure.dailyLimit / 60) 分钟")
+        }
+    }
+
+    private func handle(_ key: MediaKey) -> Bool {
+        switch key {
+        case .brightnessUp, .brightnessDown:
+            guard let display = displays.display(at: NSEvent.mouseLocation),
+                  let level = displays.stepBrightness(display.id, up: key == .brightnessUp)
+            else { return false }
+            hud.show(symbol: "sun.max.fill", level: level, on: screen(display.id))
+            return true
+        case .volumeUp, .volumeDown, .mute:
+            guard let display = output.state.speakingDisplay(in: displays.displays),
+                  let level = key == .mute ? displays.toggleMute(display.id) : displays.stepVolume(display.id, up: key == .volumeUp)
+            else { return false }
+            hud.show(symbol: level == 0 ? "speaker.slash.fill" : "speaker.wave.3.fill", level: level, on: screen(display.id))
+            return true
+        }
+    }
+
+    private func run(_ words: [String]) {
+        switch (words.first, words.dropFirst().first, words.dropFirst(2).first) {
+        case ("mixer", let on?, _): mixer.setEnabled(on == "on")
+        case ("gain", let app?, let value?): mixer.setGain(app, Float(value) ?? 1)
+        case ("band", let index?, let value?): mixer.setBand(Int(index) ?? 0, Float(value) ?? 0)
+        case ("preset", let name?, _): mixer.applyPreset(name)
+        case ("limiter", let on?, _): mixer.setLimiter(on == "on")
+        default: break
+        }
+    }
+
+    private func stateReport() -> String {
+        let outputs = output.state.devices.map { device in
+            let cap = output.state.caps[device.uid].map { " cap=\($0)" } ?? ""
+            return "output \(device.id == output.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) kind=\(device.kind) volume=\(device.volume.map { String($0) } ?? "none")\(cap)"
+        }
+        let screens = displays.displays.map { display in
+            "display \(display.name) control=\(display.control) brightness=\(display.brightness) volume=\(display.volume.map { String($0) } ?? "none")"
+        }
+        return (outputs + screens + ["mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
+    }
+
+    private func screen(_ id: CGDirectDisplayID) -> NSScreen? {
+        NSScreen.screens.first { $0.displayID == id }
+    }
+}
+
+let arguments = CommandLine.arguments
+if let flag = arguments.firstIndex(of: "--snapshot"), arguments.indices.contains(flag + 1) {
+    Snapshot.writeGlyphs(to: arguments[flag + 1], live: StatusStore().status)
+    exit(0)
+}
+if let flag = arguments.firstIndex(of: "--snapshot-panel"), arguments.indices.contains(flag + 1) {
+    Snapshot.writePanels(to: arguments[flag + 1])
+    exit(0)
+}
+
+if arguments.contains("--state") {
+    StateReport.printFromRunningApp()
+}
+if let flag = arguments.firstIndex(of: "--do") {
+    Remote.send(Array(arguments[(flag + 1)...]))
+}
+
+let app = NSApplication.shared
+let delegate = AppDelegate()
+app.delegate = delegate
+app.setActivationPolicy(.accessory)
+app.run()
