@@ -4,6 +4,9 @@ struct PanelActions {
     var selectOutput: (OutputDevice) -> Void = { _ in }
     var setVolume: (Float) -> Void = { _ in }
     var setCap: (Float?) -> Void = { _ in }
+    var setMuted: (Bool) -> Void = { _ in }
+    var toggleDisplayMute: (CGDirectDisplayID) -> Void = { _ in }
+    var setAppMuted: (String, Bool) -> Void = { _, _ in }
     var setBrightness: (CGDirectDisplayID, Double) -> Void = { _, _ in }
     var setDisplayVolume: (CGDirectDisplayID, Double) -> Void = { _, _ in }
     var setWiFi: (Bool) -> Void = { _ in }
@@ -34,13 +37,14 @@ struct PanelContent: View {
                 settingsMenu
             }
             .fixedSize(horizontal: false, vertical: true)
-            AudioSection(state: output, select: actions.selectOutput, setVolume: actions.setVolume, setCap: actions.setCap,
-                         hardwareVolume: speakingDisplay?.volume, setHardwareVolume: { level in speakingDisplay.map { actions.setDisplayVolume($0.id, level) } })
-            MixerSection(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setBand: actions.setBand, applyPreset: actions.applyPreset, setLimiter: actions.setLimiter)
+            AudioSection(state: output, select: actions.selectOutput, setVolume: actions.setVolume, setCap: actions.setCap, setMuted: actions.setMuted,
+                         hardwareVolume: speakingDisplay?.volume, setHardwareVolume: { level in speakingDisplay.map { actions.setDisplayVolume($0.id, level) } },
+                         toggleHardwareMute: { speakingDisplay.map { actions.toggleDisplayMute($0.id) } })
+            MixerSection(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setMuted: actions.setAppMuted, setBand: actions.setBand, applyPreset: actions.applyPreset, setLimiter: actions.setLimiter)
             DisplaySection(displays: displays, setBrightness: actions.setBrightness)
             if mediaKeys == .needsPermission {
                 HStack(spacing: 4) {
-                    Text("用按键控制外接屏需要辅助功能权限").foregroundStyle(.secondary)
+                    Text("媒体键控制外接显示器需要辅助功能权限").foregroundStyle(.secondary)
                     Button("去设置") { openSettings("com.apple.preference.security?Privacy_Accessibility") }
                         .buttonStyle(.link)
                 }
@@ -57,7 +61,7 @@ struct PanelContent: View {
     private var settingsMenu: some View {
         Menu {
             Toggle("登录时打开", isOn: Binding(get: { opensAtLogin }, set: actions.setOpensAtLogin))
-            Toggle("用按键控制外接屏", isOn: Binding(get: { mediaKeys != .off }, set: actions.setMediaKeys))
+            Toggle("媒体键控制外接显示器", isOn: Binding(get: { mediaKeys != .off }, set: actions.setMediaKeys))
             Divider()
             Button("声音设置…") { openSettings("com.apple.Sound-Settings.extension") }
             Button("显示器设置…") { openSettings("com.apple.Displays-Settings.extension") }
@@ -112,6 +116,9 @@ struct PanelView: View {
                 selectOutput: output.select,
                 setVolume: output.setVolume,
                 setCap: output.setCap,
+                setMuted: output.setMuted,
+                toggleDisplayMute: { _ = displays.toggleMute($0) },
+                setAppMuted: mixer.setMuted,
                 setBrightness: displays.setBrightness,
                 setDisplayVolume: displays.setVolume,
                 setWiFi: status.setWiFi(on:),

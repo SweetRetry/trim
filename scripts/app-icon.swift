@@ -2,58 +2,39 @@
 import AppKit
 import SwiftUI
 
-let mint = Color(red: 0.36, green: 0.92, blue: 0.70)
-let sky = Color(red: 0.35, green: 0.70, blue: 1.0)
-let navy = Color(red: 0.10, green: 0.13, blue: 0.22)
-let level = 0.7
+let ink = Color(red: 0.11, green: 0.11, blue: 0.12)
+let stroke: CGFloat = 64
+let bars: [CGFloat] = [200, 380, 290, 190, 120]
+let step: CGFloat = 104
+let tail: CGFloat = step * 0.6
 
 struct AppIcon: View {
+    private let shape = RoundedRectangle(cornerRadius: 185, style: .continuous)
+
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 185, style: .continuous)
-                .fill(LinearGradient(colors: [Color(red: 0.22, green: 0.27, blue: 0.40), Color(red: 0.06, green: 0.08, blue: 0.14)], startPoint: .top, endPoint: .bottom))
-                .overlay(RoundedRectangle(cornerRadius: 185, style: .continuous).strokeBorder(.white.opacity(0.14), lineWidth: 3))
+            shape
+                .fill(.white)
+                .overlay(shape.strokeBorder(.black.opacity(0.08), lineWidth: 2))
                 .frame(width: 824, height: 824)
-                .shadow(color: .black.opacity(0.35), radius: 14, y: 10)
+                .shadow(color: .black.opacity(0.14), radius: 10, y: 6)
             Canvas { context, _ in
-                drawScale(context)
-                drawKnob(context)
+                let style = StrokeStyle(lineWidth: stroke, lineCap: .round)
+                var x = 512 - (step * CGFloat(bars.count) + tail) / 2
+                for height in bars {
+                    var bar = Path()
+                    bar.move(to: CGPoint(x: x, y: 512 - (height - stroke) / 2))
+                    bar.addLine(to: CGPoint(x: x, y: 512 + (height - stroke) / 2))
+                    context.stroke(bar, with: .color(ink), style: style)
+                    x += step
+                }
+                var calm = Path()
+                calm.move(to: CGPoint(x: x, y: 512))
+                calm.addLine(to: CGPoint(x: x + tail, y: 512))
+                context.stroke(calm, with: .color(ink), style: style)
             }
         }
         .frame(width: 1024, height: 1024)
-    }
-
-    private func point(_ angle: Double, _ radius: CGFloat) -> CGPoint {
-        CGPoint(x: 512 + radius * cos(angle), y: 512 + radius * sin(angle))
-    }
-
-    private func drawScale(_ context: GraphicsContext) {
-        let ticks = 20
-        for index in 0...ticks {
-            let t = Double(index) / Double(ticks)
-            let angle = (135 + 270 * t) * .pi / 180
-            var tick = Path()
-            tick.move(to: point(angle, 286))
-            tick.addLine(to: point(angle, 336))
-            let lit = Color(red: 0.35 + 0.01 * t, green: 0.70 + 0.22 * t, blue: 1.0 - 0.30 * t)
-            context.stroke(tick, with: .color(t <= level ? lit : .white.opacity(0.18)), style: StrokeStyle(lineWidth: 22, lineCap: .round))
-        }
-    }
-
-    private func drawKnob(_ context: GraphicsContext) {
-        let radius: CGFloat = 206
-        let disc = Path(ellipseIn: CGRect(x: 512 - radius, y: 512 - radius, width: radius * 2, height: radius * 2))
-        context.drawLayer { layer in
-            layer.addFilter(.shadow(color: .black.opacity(0.5), radius: 26, y: 18))
-            layer.fill(disc, with: .linearGradient(Gradient(colors: [Color(white: 0.97), Color(white: 0.74)]), startPoint: CGPoint(x: 512, y: 512 - radius), endPoint: CGPoint(x: 512, y: 512 + radius)))
-        }
-        let bevel = Path(ellipseIn: CGRect(x: 512 - radius + 10, y: 512 - radius + 10, width: (radius - 10) * 2, height: (radius - 10) * 2))
-        context.stroke(bevel, with: .linearGradient(Gradient(colors: [.white.opacity(0.9), .black.opacity(0.10)]), startPoint: CGPoint(x: 512, y: 512 - radius), endPoint: CGPoint(x: 512, y: 512 + radius)), lineWidth: 5)
-        let angle = (135 + 270 * level) * .pi / 180
-        var indicator = Path()
-        indicator.move(to: point(angle, 96))
-        indicator.addLine(to: point(angle, 168))
-        context.stroke(indicator, with: .color(navy), style: StrokeStyle(lineWidth: 36, lineCap: .round))
     }
 }
 

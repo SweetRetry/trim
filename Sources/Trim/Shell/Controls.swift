@@ -1,5 +1,10 @@
 import SwiftUI
 
+enum Motion {
+    static let duration = 0.16
+    static let spring = Animation.snappy(duration: duration)
+}
+
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
 
@@ -20,6 +25,7 @@ struct IconToggle: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
+                .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                 .frame(width: 26, height: 26)
                 .background(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.1)), in: Circle())
@@ -33,7 +39,10 @@ struct LevelSlider: View {
     var limit: Double?
     let symbol: String
     var height: CGFloat = 26
+    var isMuted = false
+    var toggleMute: (() -> Void)?
     let onChange: (Double) -> Void
+    @GestureState private var isDragging = false
 
     var body: some View {
         GeometryReader { proxy in
@@ -46,29 +55,42 @@ struct LevelSlider: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 Capsule()
-                    .fill(.white)
+                    .fill(.white.opacity(isMuted ? 0.4 : 1))
                     .frame(width: height + travel * value)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 0.5)
             }
+            .animation(isDragging ? nil : Motion.spring, value: value)
+            .animation(Motion.spring, value: limit)
             .clipShape(Capsule())
             .overlay(alignment: .leading) {
-                Image(systemName: symbol, variableValue: value)
+                Image(systemName: isMuted ? "speaker.slash.fill" : symbol, variableValue: isMuted ? nil : value)
                     .font(.system(size: 12, weight: .semibold))
+                    .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(Color.black.opacity(0.62))
                     .frame(width: height, height: height)
                     .allowsHitTesting(false)
             }
             .contentShape(Capsule())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            .gesture(DragGesture(minimumDistance: 0).updating($isDragging) { _, dragging, _ in dragging = true }.onChanged { drag in
+                guard !isMuteTap(drag) else { return }
                 onChange(min(max((drag.location.x - height / 2) / travel, 0), limit ?? 1))
+            }.onEnded { drag in
+                if isMuteTap(drag) { toggleMute?() }
             })
         }
         .frame(height: height)
         .accessibilityElement()
         .accessibilityValue("\(Int((value * 100).rounded()))%")
+        .accessibilityAction(named: isMuted ? "取消静音" : "静音") { toggleMute?() }
         .accessibilityAdjustableAction { direction in
             onChange(min(max(value + (direction == .increment ? 1.0 / 16 : -1.0 / 16), 0), limit ?? 1))
         }
+    }
+}
+
+extension LevelSlider {
+    private func isMuteTap(_ drag: DragGesture.Value) -> Bool {
+        toggleMute != nil && drag.startLocation.x < height && abs(drag.translation.width) < 3
     }
 }
 

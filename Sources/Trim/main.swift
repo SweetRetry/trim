@@ -22,7 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Remote.listen { [unowned self] in self.run($0) }
         controller = StatusItemController(status: status, panel: PanelView(status: status, output: output, mixer: mixer, displays: displays, mediaKeys: mediaKeys))
         exposureWatch = output.$state.map(\.exposure.isOver).removeDuplicates().dropFirst().filter { $0 }.sink { [hud] _ in
-            hud.show(symbol: "ear.trianglebadge.exclamationmark", message: "今天高音量已超过 \(Exposure.dailyLimit / 60) 分钟")
+            hud.show(symbol: "ear.trianglebadge.exclamationmark", message: "今日高音量收听已超过 \(Exposure.dailyLimit / 60) 分钟")
         }
     }
 
@@ -50,6 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case ("band", let index?, let value?): mixer.setBand(Int(index) ?? 0, Float(value) ?? 0)
         case ("preset", let name?, _): mixer.applyPreset(name)
         case ("limiter", let on?, _): mixer.setLimiter(on == "on")
+        case ("panel", let state?, _): controller?.setShown(state == "show")
+        case ("mute", "output", let state?): output.setMuted(state == "on")
+        case ("mute", let app?, let state?): mixer.setMuted(app, state == "on")
         default: break
         }
     }
@@ -57,12 +60,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func stateReport() -> String {
         let outputs = output.state.devices.map { device in
             let cap = output.state.caps[device.uid].map { " cap=\($0)" } ?? ""
-            return "output \(device.id == output.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) kind=\(device.kind) volume=\(device.volume.map { String($0) } ?? "none")\(cap)"
+            return "output \(device.id == output.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) kind=\(device.kind) volume=\(device.volume.map { String($0) } ?? "none") muted=\(device.isMuted)\(cap)"
         }
         let screens = displays.displays.map { display in
             "display \(display.name) control=\(display.control) brightness=\(display.brightness) volume=\(display.volume.map { String($0) } ?? "none")"
         }
-        return (outputs + screens + ["wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
+        return (outputs + screens + ["wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : "")\($0.isMuted ? "(muted)" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
     }
 
     private func screen(_ id: CGDirectDisplayID) -> NSScreen? {

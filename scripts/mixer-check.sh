@@ -9,6 +9,7 @@ failed=0
 
 restore() {
     $trim --do gain $player 1
+    $trim --do mute $player off
     $trim --do preset 平直
     [[ $was == 1 ]] || $trim --do mixer off
 }
@@ -19,7 +20,7 @@ expect() {
     if [[ $line == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1, want $2 in: $line"; failed=1; fi
 }
 
-python3 -I $here/tone.py $tones/sine.wav sine 440,0.05,9 || exit 2
+python3 -I $here/tone.py $tones/sine.wav sine 440,0.05,14 || exit 2
 python3 -I $here/tone.py $tones/mid.wav sine 1000,0.05,4 || exit 2
 python3 -I $here/tone.py $tones/beep.wav square 440,0.02,1 || exit 2
 
@@ -35,6 +36,10 @@ $trim --do gain $player 0.25
 sleep 2.4; expect "应用音量 25%" "outputPeak=0.012"
 $trim --do gain $player 1
 sleep 2.4; expect "应用音量回到 100%" "outputPeak=0.050"
+$trim --do mute $player on
+sleep 2.4; expect "应用静音后没有输出" "outputPeak=0.000"
+$trim --do mute $player off
+sleep 2.4; expect "取消静音回到原音量" "outputPeak=0.050"
 wait
 
 $trim --do band 5 6

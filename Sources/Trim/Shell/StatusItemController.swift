@@ -10,34 +10,63 @@ private final class PanelHostingView: NSHostingView<AnyView> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+private final class Chrome: ObservableObject {
+    @Published var height: CGFloat = 0
+}
+
+private struct PanelChrome<Content: View>: View {
+    @ObservedObject var chrome: Chrome
+    let content: Content
+    let contentDidResize: (CGSize) -> Void
+
+    static var margin: EdgeInsets { EdgeInsets(top: 0, leading: 20, bottom: 36, trailing: 20) }
+    private let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+
+    var body: some View {
+        content
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGSize.self, of: \.size, action: contentDidResize)
+            .background(alignment: .top) {
+                Color.clear.frame(height: chrome.height).glassEffect(.regular, in: shape)
+            }
+            .mask(alignment: .top) { shape.frame(height: chrome.height) }
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.22), radius: 16, y: 8)
+            .padding(Self.margin)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
 final class StatusItemController: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let panel = PanelWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let hosting = PanelHostingView(rootView: AnyView(EmptyView()))
+    private let chrome = Chrome()
     private let status: StatusStore
     private var subscription: AnyCancellable?
     private var appearanceObservation: NSKeyValueObservation?
     private var monitors: [Any] = []
+    private var isShown = false
+    private var contentSize = CGSize.zero
+    private var pendingShrink: DispatchWorkItem?
 
     private static let gap: CGFloat = 6
     private static let screenMargin: CGFloat = 8
+    private static let arrivalDrop: CGFloat = 6
 
     init(status: StatusStore, panel content: some View) {
         self.status = status
         super.init()
         item.autosaveName = "TrimStatus"
 
-        hosting.rootView = AnyView(content.onGeometryChange(for: CGSize.self, of: \.size) { [weak self] _ in
-            self?.place()
+        hosting.rootView = AnyView(PanelChrome(chrome: chrome, content: content) { [weak self] size in
+            self?.contentDidResize(size)
         })
-        let glass = NSGlassEffectView()
-        glass.cornerRadius = 22
-        glass.contentView = hosting
-        panel.contentView = glass
+        panel.contentView = hosting
         panel.level = .popUpMenu
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        panel.hasShadow = false
         panel.isMovable = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient, .ignoresCycle]
 
@@ -57,14 +86,29 @@ final class StatusItemController: NSObject {
         item.button?.setAccessibilityLabel(status.accessibilityLabel)
     }
 
+    func setShown(_ shown: Bool) {
+        if shown != isShown { toggle() }
+    }
+
     @objc private func toggle() {
-        panel.isVisible ? hide() : show()
+        isShown ? hide() : show()
     }
 
     private func show() {
         status.refresh()
-        place()
+        if contentSize == .zero { contentSize = hosting.fittingSize }
+        chrome.height = contentSize.height
+        guard let frame = windowFrame(contentHeight: contentSize.height) else { return }
+        isShown = true
+        panel.setFrame(frame.offsetBy(dx: 0, dy: Self.arrivalDrop), display: false)
+        panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Motion.duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 1
+            panel.animator().setFrame(frame, display: true)
+        }
         monitors = [
             NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.hide() },
             NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -76,17 +120,49 @@ final class StatusItemController: NSObject {
     }
 
     private func hide() {
-        panel.orderOut(nil)
+        isShown = false
         monitors.forEach(NSEvent.removeMonitor)
         monitors = []
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = Motion.duration / 2
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            guard let self, !self.isShown else { return }
+            self.panel.orderOut(nil)
+        })
     }
 
-    private func place() {
-        guard let anchorWindow = item.button?.window, let screen = anchorWindow.screen ?? NSScreen.main else { return }
-        let size = hosting.fittingSize
+    private func contentDidResize(_ size: CGSize) {
+        let grows = size.height > contentSize.height
+        contentSize = size
+        guard isShown else {
+            chrome.height = size.height
+            return
+        }
+        withAnimation(Motion.spring) { chrome.height = size.height }
+        pendingShrink?.cancel()
+        if grows {
+            fitWindow()
+        } else {
+            let shrink = DispatchWorkItem { [weak self] in self?.fitWindow() }
+            pendingShrink = shrink
+            DispatchQueue.main.asyncAfter(deadline: .now() + Motion.duration, execute: shrink)
+        }
+    }
+
+    private func fitWindow() {
+        guard isShown, let frame = windowFrame(contentHeight: contentSize.height), frame != panel.frame else { return }
+        panel.setFrame(frame, display: true)
+    }
+
+    private func windowFrame(contentHeight: CGFloat) -> NSRect? {
+        guard let anchorWindow = item.button?.window, let screen = anchorWindow.screen ?? NSScreen.main else { return nil }
+        let margin = PanelChrome<EmptyView>.margin
+        let width = contentSize.width + margin.leading + margin.trailing
+        let height = contentHeight + margin.top + margin.bottom
         let anchor = anchorWindow.frame
         let visible = screen.visibleFrame
-        let x = min(max(anchor.midX - size.width / 2, visible.minX + Self.screenMargin), visible.maxX - size.width - Self.screenMargin)
-        panel.setFrame(NSRect(x: x, y: anchor.minY - Self.gap - size.height, width: size.width, height: size.height), display: true)
+        let panelX = min(max(anchor.midX - contentSize.width / 2, visible.minX + Self.screenMargin), visible.maxX - contentSize.width - Self.screenMargin)
+        return NSRect(x: panelX - margin.leading, y: anchor.minY - Self.gap - height, width: width, height: height)
     }
 }

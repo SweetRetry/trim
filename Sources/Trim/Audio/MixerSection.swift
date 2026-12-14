@@ -4,6 +4,7 @@ struct MixerSection: View {
     let state: MixerState
     let setEnabled: (Bool) -> Void
     let setGain: (String, Float) -> Void
+    let setMuted: (String, Bool) -> Void
     let setBand: (Int, Float) -> Void
     let applyPreset: (String) -> Void
     let setLimiter: (Bool) -> Void
@@ -31,18 +32,19 @@ struct MixerSection: View {
                 Text(message).font(.callout).foregroundStyle(.orange)
             case .running:
                 if state.visibleApps.isEmpty {
-                    Text("没有应用在发声").font(.callout).foregroundStyle(.secondary)
+                    AppRowPlaceholder().transition(.opacity)
                 }
                 ForEach(state.visibleApps) { app in
                     HStack(spacing: 8) {
                         AppIcon(pid: app.pid).frame(width: 20, height: 20).opacity(app.isPlaying ? 1 : 0.45).help(app.name)
-                        LevelSlider(value: Double(app.gain), symbol: "speaker.wave.3.fill", height: 20) { setGain(app.id, Float($0)) }
+                        LevelSlider(value: Double(app.gain), symbol: "speaker.wave.3.fill", height: 20, isMuted: app.isMuted, toggleMute: { setMuted(app.id, !app.isMuted) }) { setGain(app.id, Float($0)) }
                     }
                     .accessibilityLabel(app.name)
+                    .transition(.opacity)
                 }
                 Divider()
                 HStack {
-                    Button { withAnimation(.snappy(duration: 0.25)) { showsBands.toggle() } } label: {
+                    Button { withAnimation(Motion.spring) { showsBands.toggle() } } label: {
                         HStack(spacing: 4) {
                             Text("均衡").font(.callout.weight(.medium))
                             Text(state.presetName).font(.callout).foregroundStyle(.secondary)
@@ -60,7 +62,7 @@ struct MixerSection: View {
                         .controlSize(.mini)
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .help("广告、切视频或进会议时声音突然变大，会被压回之前的响度")
+                        .help("广告、视频切换或会议接入时的突发响度会被压低至此前水平")
                 }
                 if showsBands {
                     PresetChips(current: state.presetName, apply: applyPreset)
@@ -68,6 +70,26 @@ struct MixerSection: View {
                 }
             }
         }
+        .animation(Motion.spring, value: state.visibleApps.map(\.id))
+        .animation(Motion.spring, value: state.phase)
+    }
+}
+
+private struct AppRowPlaceholder: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "app.dashed")
+                .font(.system(size: 17))
+                .foregroundStyle(.tertiary)
+                .frame(width: 20, height: 20)
+            Text("暂无播放中的应用")
+                .font(.caption)
+                .foregroundStyle(.tertiary)
+                .padding(.leading, 10)
+                .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
+                .background(.primary.opacity(0.05), in: Capsule())
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -127,6 +149,7 @@ private struct BandEditor: View {
 private struct BandHandle: View {
     let position: Double
     let onChange: (Double) -> Void
+    @GestureState private var isDragging = false
 
     private let knob: CGFloat = 12
 
@@ -141,9 +164,10 @@ private struct BandHandle: View {
                     .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
                     .frame(width: knob, height: knob)
                     .position(x: proxy.size.width / 2, y: knob / 2 + travel * (1 - position))
+                    .animation(isDragging ? nil : Motion.spring, value: position)
             }
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+            .gesture(DragGesture(minimumDistance: 0).updating($isDragging) { _, dragging, _ in dragging = true }.onChanged { drag in
                 onChange(1 - min(max((drag.location.y - knob / 2) / travel, 0), 1))
             })
         }
