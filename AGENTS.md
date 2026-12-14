@@ -1,0 +1,46 @@
+# Trim
+
+自用的 macOS 菜单栏工具，把系统状态、音频与听力保护、外接屏控制合进一个图标。范围、模块定义、阶段计划和待定决策在 `docs/mlp.md`，改范围、加模块或动架构前先读它。
+
+## 平台基线
+
+只支持 Apple Silicon 与 macOS 26 及以上。最低版本由 `Package.swift` 的 `platforms` 和 `Info.plist` 的 `LSMinimumSystemVersion` 声明。
+
+- 每个能力只写一条路径，用当前系统最新的 API。
+- 旧系统、Intel Mac 和老旧外设的兼容属于范围外。遇到这类需求或报错，回答“范围外”并指向本节，代码里保持单一路径，没有 `#available` 分支、回退实现和设备特判。
+- 系统升级替换了某个 API 时，迁到新 API 并抬高最低版本，旧路径在同一次改动里删除。
+- 行为以本机实测为准，验证基线见 `docs/mlp.md` 第 1 节。
+
+## 架构
+
+- **单进程，一个状态项。** AppKit 外壳负责状态项、浮窗和 HUD，SwiftUI 只写面板内容。菜单栏图标由系统状态模块绘制。
+- **一个目录一个模块。** `Sources/Trim/<模块>/` 自成一体，`Shell/` 负责组合。模块之间互不引用，共享的东西经 `Shell/` 传入。
+- **模块形状。** 纯值类型描述状态，一个 Store 读系统并发布变化，视图和图标只读 Store。`Status/` 是样板，新模块照这个形状写。
+- **模块自带权限。** 权限在模块首次开启时申请。模块关闭时释放它的引擎、监听和事件钩子。
+- **声音优先。** 实时音频回调用 C 写成独立 target，回调内只做算术，参数经原子值交换。其他模块的阻塞调用各自走带超时的串行队列，任何路径都不让音频线程等待。
+- **私有 API 可用。** 本项目不上架。每个私有 API 的声明和调用收在一个文件里。
+
+## 规范
+
+- **构建。** 只用 SwiftPM 和命令行工具。`scripts/build.sh --install` 装到 `/Applications` 并启动。
+- **依赖。** 只用系统框架。
+- **验证。** 以装到本机后实际看到、听到的结果为准。图标改动用 `Trim --snapshot out.png` 出全状态图并查看。会改动系统音量或屏幕亮度的验证，结束时恢复原值并读回确认。
+- **界面文案。** 中文。
+- **菜单栏表达。** 菜单栏里的项用图标表达，状态变化用同一图标的变体。
+- **注释。** 用命名和结构表达意图，注释只留给代码说不出的原因。
+- **验证程序。** 放在 `spikes/`，结论写回 `docs/mlp.md`，对应模块落地后删除。
+- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|gain 包名 0.5|band 5 6|preset 平直|limiter on>` 不经界面驱动正在运行的混音器。
+- **音频回归。** 改 `Sources/AudioDSP` 后跑 `scripts/dsp-check.sh`。改混音引擎或 `MixerStore` 后跑 `scripts/mixer-check.sh`，它会放约 20 秒小音量测试音，结束时恢复混音开关。
+
+## 已踩过的坑
+
+- Core Audio 属性监听用 `AudioObjectAddPropertyListener` 的 C 函数指针接口。Swift 闭包传给 block 接口后移除不掉。
+- 菜单栏收纳属于范围外，交给 macOS 27 自带的溢出按钮。macOS 27 会整项丢弃放不下的状态项，其余项补位，所以加宽分隔项的折叠做法无效。
+- 本机终端没有屏幕录制权限，`screencapture` 会失败，界面效果要请作者目视。往菜单栏放任何测试项之前，先用一句话说明它长什么样、会停留多久。
+- DDC 只允许正在运行的 Trim 这一个进程访问，并且每条命令后要留 50 毫秒。两个进程同时读写会让 `IOAVServiceReadI2C` 永久阻塞在内核里，通道要拔插显示器才能恢复。时序与校验和在 `Sources/DisplayDDC/ddc.c`。
+- 混音引擎的聚合设备带 `tapautostart`，`AudioDeviceStart` 返回成功后要等到有应用出声才运转。`--state` 里 `io=waiting` 且帧数为 0 是正常待命。
+- 混音引擎空闲时必须回到待命。运转中的引擎会让 coreaudiod 持有 `PreventUserIdleSystemSleep`，用 `pmset -g assertions` 确认。
+- 音频进程对象的 `IsRunningOutput` 不发属性变更通知，由 `MixerStore` 的每秒心跳读取。
+- 私有聚合设备对创建它的进程自己可见，列输出设备时按 `MixerEngine.deviceUIDPrefix` 排除。私有 Tap 对其他进程不可见，外部读 `kAudioHardwarePropertyTapList` 得到 0。
+- zsh 里 `log` 是内建命令，查系统日志写 `/usr/bin/log`。
+- SF Symbols 的可变值图标放在 `clipShape` 内部时离屏渲染不出来，要放在裁剪之外的 `overlay` 里。
