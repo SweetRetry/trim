@@ -38,7 +38,9 @@ app=build/Trim.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp .build/release/Trim "$app/Contents/MacOS/Trim"
+mkdir -p "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
 security unlock-keychain -p "$(<$secret)" "$keychain"
 codesign --force --sign "$identity" --keychain "$keychain" "$app"
 

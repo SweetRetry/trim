@@ -4,7 +4,7 @@ struct AudioSection: View {
     let state: OutputState
     let select: (OutputDevice) -> Void
     let setVolume: (Float) -> Void
-    let toggleCap: () -> Void
+    let setCap: (Float?) -> Void
     var hardwareVolume: Double?
     var setHardwareVolume: (Double) -> Void = { _ in }
 
@@ -25,21 +25,12 @@ struct AudioSection: View {
                 .menuStyle(.borderlessButton)
                 .fixedSize()
                 Spacer()
-                if let cap = state.currentCap {
-                    Text("上限 \(Int((cap * 100).rounded()))%")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
+                if state.current?.volume != nil { capMenu }
             }
 
             if let volume = state.current?.volume {
-                HStack(spacing: 8) {
-                    LevelSlider(value: Double(volume), limit: state.currentCap.map(Double.init), symbol: "speaker.wave.3.fill") {
-                        setVolume(Float($0))
-                    }
-                    IconToggle(symbol: state.currentCap == nil ? "lock.open.fill" : "lock.fill", isOn: state.currentCap != nil, action: toggleCap)
-                        .help(state.currentCap == nil ? "把当前音量设为上限" : "取消音量上限")
+                LevelSlider(value: Double(volume), limit: state.currentCap.map(Double.init), symbol: "speaker.wave.3.fill") {
+                    setVolume(Float($0))
                 }
             } else if let hardwareVolume {
                 LevelSlider(value: hardwareVolume, symbol: "speaker.wave.3.fill", onChange: setHardwareVolume)
@@ -53,5 +44,29 @@ struct AudioSection: View {
                     .foregroundStyle(state.exposure.isOver ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
             }
         }
+    }
+
+    private static let capChoices: [Float] = [0.5, 0.6, 0.7, 0.8, 0.9]
+
+    private var capMenu: some View {
+        Menu {
+            Button { setCap(nil) } label: {
+                Label("不限制", systemImage: state.currentCap == nil ? "checkmark" : "")
+            }
+            Divider()
+            ForEach(Self.capChoices, id: \.self) { cap in
+                Button { setCap(cap) } label: {
+                    Label("\(Int(cap * 100))%", systemImage: state.currentCap == cap ? "checkmark" : "")
+                }
+            }
+        } label: {
+            Text(state.currentCap.map { "上限 \(Int(($0 * 100).rounded()))%" } ?? "无上限")
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("这个设备的最大音量")
     }
 }

@@ -62,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screens = displays.displays.map { display in
             "display \(display.name) control=\(display.control) brightness=\(display.brightness) volume=\(display.volume.map { String($0) } ?? "none")"
         }
-        return (outputs + screens + ["mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
+        return (outputs + screens + ["wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
     }
 
     private func screen(_ id: CGDirectDisplayID) -> NSScreen? {

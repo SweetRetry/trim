@@ -3,7 +3,7 @@ import SwiftUI
 struct PanelActions {
     var selectOutput: (OutputDevice) -> Void = { _ in }
     var setVolume: (Float) -> Void = { _ in }
-    var toggleCap: () -> Void = {}
+    var setCap: (Float?) -> Void = { _ in }
     var setBrightness: (CGDirectDisplayID, Double) -> Void = { _, _ in }
     var setDisplayVolume: (CGDirectDisplayID, Double) -> Void = { _, _ in }
     var setWiFi: (Bool) -> Void = { _ in }
@@ -34,7 +34,7 @@ struct PanelContent: View {
                 settingsMenu
             }
             .fixedSize(horizontal: false, vertical: true)
-            AudioSection(state: output, select: actions.selectOutput, setVolume: actions.setVolume, toggleCap: actions.toggleCap,
+            AudioSection(state: output, select: actions.selectOutput, setVolume: actions.setVolume, setCap: actions.setCap,
                          hardwareVolume: speakingDisplay?.volume, setHardwareVolume: { level in speakingDisplay.map { actions.setDisplayVolume($0.id, level) } })
             MixerSection(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setBand: actions.setBand, applyPreset: actions.applyPreset, setLimiter: actions.setLimiter)
             DisplaySection(displays: displays, setBrightness: actions.setBrightness)
@@ -69,7 +69,7 @@ struct PanelContent: View {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 30)
+                .frame(width: 26)
                 .frame(maxHeight: .infinity)
                 .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -111,7 +111,7 @@ struct PanelView: View {
             actions: PanelActions(
                 selectOutput: output.select,
                 setVolume: output.setVolume,
-                toggleCap: output.toggleCap,
+                setCap: output.setCap,
                 setBrightness: displays.setBrightness,
                 setDisplayVolume: displays.setVolume,
                 setWiFi: status.setWiFi(on:),

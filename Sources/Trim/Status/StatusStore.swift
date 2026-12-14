@@ -41,7 +41,17 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
     }
 
     func requestNetworkName() {
-        location.requestWhenInUseAuthorization()
+        let status = location.authorizationStatus
+        DispatchQueue.global().async {
+            let isAskable = status == .notDetermined && CLLocationManager.locationServicesEnabled()
+            DispatchQueue.main.async {
+                if isAskable {
+                    self.location.requestWhenInUseAuthorization()
+                } else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocationServices") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        }
     }
 
     // MARK: Power

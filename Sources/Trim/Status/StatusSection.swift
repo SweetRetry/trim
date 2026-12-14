@@ -17,53 +17,69 @@ struct StatusSection: View {
     }
 
     private func battery(_ power: Power) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("电池").font(.headline)
-                Spacer()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Image(systemName: symbol(power))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(color(power.tone))
+                    .frame(width: 26, height: 26)
                 Text("\(power.level)%")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.headline)
                     .monospacedDigit()
                     .foregroundStyle(color(power.tone))
             }
-            Text(detail(power)).font(.caption).foregroundStyle(.secondary)
-            if power.lowPowerMode {
-                Text("低电量模式").font(.caption).foregroundStyle(.yellow)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(detail(power)).font(.caption).foregroundStyle(.secondary)
+                if power.lowPowerMode {
+                    Text("低电量模式").font(.caption).foregroundStyle(.yellow)
+                }
             }
         }
     }
 
     private var wifi: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Wi‑Fi").font(.headline)
-                Spacer()
-                Toggle("Wi‑Fi", isOn: Binding(get: { status.wifi != .off }, set: setWiFi))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                IconToggle(symbol: status.wifi == .off ? "wifi.slash" : "wifi", isOn: status.wifi != .off) { setWiFi(status.wifi == .off) }
+                    .help(status.wifi == .off ? "打开 Wi‑Fi" : "关闭 Wi‑Fi")
+                Text(networkName ?? "Wi‑Fi").font(.headline).lineLimit(1)
             }
-            Group {
-                switch status.wifi {
-                case .off:
-                    Text("已关闭")
-                case .disconnected:
-                    Text("未连接")
-                case .connected(let bars, let ssid):
-                    HStack(spacing: 4) {
-                        if let ssid {
-                            Text(ssid).lineLimit(1)
-                        } else if canReadNetworkName {
-                            Text("已连接")
-                        } else {
-                            Button("显示网络名称", action: requestNetworkName).buttonStyle(.link).foregroundStyle(.tint)
+            VStack(alignment: .leading, spacing: 2) {
+                Group {
+                    switch status.wifi {
+                    case .off:
+                        Text("已关闭")
+                    case .disconnected:
+                        Text("未连接")
+                    case .connected(let bars, let ssid):
+                        HStack(spacing: 4) {
+                            if ssid == nil && !canReadNetworkName {
+                                Button("显示网络名称", action: requestNetworkName).buttonStyle(.link).foregroundStyle(.tint)
+                                Text("·")
+                            }
+                            Text("信号" + ["", "弱", "中", "强"][bars]).fixedSize()
                         }
-                        Text("· 信号" + ["", "弱", "中", "强"][bars]).fixedSize()
                     }
                 }
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var networkName: String? {
+        if case .connected(_, let ssid?) = status.wifi { return ssid }
+        return nil
+    }
+
+    private func symbol(_ power: Power) -> String {
+        if power.source == .adapter(charging: true) { return "battery.100percent.bolt" }
+        switch power.level {
+        case ..<13: return "battery.0percent"
+        case ..<38: return "battery.25percent"
+        case ..<63: return "battery.50percent"
+        case ..<88: return "battery.75percent"
+        default: return "battery.100percent"
         }
     }
 
