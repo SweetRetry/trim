@@ -24,7 +24,7 @@
 
 - **构建。** 只用 SwiftPM 和命令行工具。`scripts/build.sh --install` 装到 `/Applications` 并启动。
 - **提交。** 提交说明用英文，遵循 Conventional Commits，形如 `fix(ddc): pair services by framebuffer name`。标题不超过 72 个字符，小写开头，结尾不加句号，与正文之间空一行。`.githooks/pre-push` 在推送时检查，`scripts/build.sh` 会启用它。
-- **发布。** 先升高 `Info.plist` 的 `CFBundleShortVersionString`，再跑 `scripts/release.sh 说明.md`。它拒绝未推送的提交、已存在的版本和含本机路径的可执行文件，用本地自签名打包成 zip 发到 GitHub Release。
+- **发布。** 升高 `Info.plist` 的 `CFBundleShortVersionString`，在同一个提交里加 `docs/releases/<版本>.md` 作发布说明，推送到 main。CI 跑 `scripts/release.sh`，版本已有 tag 时跳过。它拒绝未推送的提交、非发布身份的签名证书和含本机路径的可执行文件，打包成 zip 发到 GitHub Release。CI 用 Secrets 里的 `TRIM_SIGNING_P12` 与 `TRIM_SIGNING_PASSWORD` 导入发布身份，本机也能直接跑同一个脚本。
 - **依赖。** 只用系统框架。
 - **验证。** 以装到本机后实际看到、听到的结果为准。图标改动用 `Trim --snapshot out.png` 出全状态图并查看。会改动系统音量或屏幕亮度的验证，结束时恢复原值并读回确认。
 - **App 图标。** 由 `scripts/app-icon.swift` 用矢量逐尺寸画出并生成 `Resources/AppIcon.icns`，改图标后重跑它再提交。

@@ -56,7 +56,7 @@ scripts/build.sh --install
 
 不带 `--install` 时只构建到 `build/Trim.app`。
 
-发布新版本时，先升高 `Resources/Info.plist` 里的版本号，再执行 `scripts/release.sh 发布说明.md`。脚本会检查工作区和版本号，然后构建、打包，并创建 GitHub Release。
+发布新版本时，升高 `Resources/Info.plist` 里的版本号，在同一个提交里写好 `docs/releases/版本号.md`，推送到 main。CI 会构建、签名并创建 GitHub Release。也可以在本机执行 `scripts/release.sh`，版本已发布时它什么都不做。
 
 ## 权限
 

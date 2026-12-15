@@ -17,6 +17,11 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   else
     commits=$(git rev-list "$local_sha" --not --remotes="$1")
   fi
+  version=$(git show "$local_sha:Resources/Info.plist" | plutil -extract CFBundleShortVersionString raw -o - -)
+  if ! git cat-file -e "$local_sha:docs/releases/$version.md" 2>/dev/null; then
+    echo "pre-push: version $version has no docs/releases/$version.md; CI publishes it as the release notes" >&2
+    failed=1
+  fi
   for commit in $commits; do
     message=$(git log -1 --format=%B "$commit")
     subject=$(printf '%s\n' "$message" | head -n 1)

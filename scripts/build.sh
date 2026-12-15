@@ -1,5 +1,6 @@
 #!/bin/zsh
 # Usage: scripts/build.sh [--install]
+# TRIM_SIGNING_P12 (base64) and TRIM_SIGNING_PASSWORD import the release identity instead of creating one.
 set -euo pipefail
 cd "${0:A:h}/.."
 
@@ -10,8 +11,12 @@ secret="$HOME/.config/trim/signing-password"
 if [[ ! -f "$keychain" ]]; then
   work=$(mktemp -d)
   mkdir -p "${secret:h}"
-  (umask 077; openssl rand -hex 24 > "$secret")
-  cat > "$work/cert.cnf" <<EOF
+  if [[ -n "${TRIM_SIGNING_P12:-}" ]]; then
+    (umask 077; print -rn -- "$TRIM_SIGNING_PASSWORD" > "$secret")
+    print -rn -- "$TRIM_SIGNING_P12" | base64 -D > "$work/identity.p12"
+  else
+    (umask 077; openssl rand -hex 24 > "$secret")
+    cat > "$work/cert.cnf" <<EOF
 [req]
 distinguished_name = dn
 x509_extensions = ext
@@ -23,8 +28,9 @@ basicConstraints = critical,CA:false
 keyUsage = critical,digitalSignature
 extendedKeyUsage = critical,codeSigning
 EOF
-  openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$work/cert.cnf" -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
-  openssl pkcs12 -export -legacy -inkey "$work/key.pem" -in "$work/cert.pem" -name "$identity" -out "$work/identity.p12" -passout "pass:$(<$secret)"
+    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -config "$work/cert.cnf" -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
+    openssl pkcs12 -export -legacy -inkey "$work/key.pem" -in "$work/cert.pem" -name "$identity" -out "$work/identity.p12" -passout "pass:$(<$secret)"
+  fi
   security create-keychain -p "$(<$secret)" "$keychain"
   security set-keychain-settings "$keychain"
   security unlock-keychain -p "$(<$secret)" "$keychain"

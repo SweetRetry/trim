@@ -1,0 +1,28 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: scripts/dsp-check.sh
+      - run: scripts/build.sh
+        env:
+          TRIM_SIGNING_P12: ${{ secrets.TRIM_SIGNING_P12 }}
+          TRIM_SIGNING_PASSWORD: ${{ secrets.TRIM_SIGNING_PASSWORD }}
+      - if: github.event_name == 'push'
+        run: scripts/release.sh
+        env:
+          GH_TOKEN: ${{ github.token }}

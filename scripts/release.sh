@@ -1,19 +1,28 @@
 #!/bin/zsh
-# Usage: scripts/release.sh notes.md
+# Usage: scripts/release.sh
+# Publishes Resources/Info.plist's version with docs/releases/<version>.md as notes. CI runs it on every push to main.
 set -euo pipefail
 cd "${0:A:h}/.."
 
-notes=${1:?需要一份发布说明文件}
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
 tag="v$version"
+notes=docs/releases/$version.md
+keychain="$HOME/Library/Keychains/trim-signing.keychain-db"
+fingerprint=85ABDC75BF08DCDA44A39D1BBFCD41C6D20F86D36FCCAFBDD57F6BAE98B56484
 
 fail() { echo "$1" >&2; exit 1 }
-[[ -z $(git status --porcelain) ]] || fail "工作区有未提交的改动"
 git fetch -q origin main --tags
+if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+  echo "$tag 已发布，跳过"
+  exit 0
+fi
+[[ -f $notes ]] || fail "缺少发布说明 $notes"
+[[ -z $(git status --porcelain) ]] || fail "工作区有未提交的改动"
 [[ $(git rev-parse HEAD) == $(git rev-parse origin/main) ]] || fail "本地 main 与远端不一致，先推送"
-! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag 已发布，先在 Info.plist 里升版本号"
 
 scripts/build.sh
+[[ $(security find-certificate -c "Trim Local Signing" -Z "$keychain" | awk '/SHA-256/ {print $3}') == $fingerprint ]] ||
+  fail "签名证书不是 Trim 的发布身份，用它发布会让用户已给的系统授权失效"
 ! grep -qa "$HOME" build/Trim.app/Contents/MacOS/Trim || fail "可执行文件里含有本机路径 $HOME"
 codesign --verify --strict build/Trim.app
 
