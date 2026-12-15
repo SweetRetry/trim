@@ -23,6 +23,7 @@
 ## 规范
 
 - **构建。** 只用 SwiftPM 和命令行工具。`scripts/build.sh --install` 装到 `/Applications` 并启动。
+- **发布。** 先升高 `Info.plist` 的 `CFBundleShortVersionString`，再跑 `scripts/release.sh 说明.md`。它拒绝未推送的提交、已存在的版本和含本机路径的可执行文件，用本地自签名打包成 zip 发到 GitHub Release。
 - **依赖。** 只用系统框架。
 - **验证。** 以装到本机后实际看到、听到的结果为准。图标改动用 `Trim --snapshot out.png` 出全状态图并查看。会改动系统音量或屏幕亮度的验证，结束时恢复原值并读回确认。
 - **App 图标。** 由 `scripts/app-icon.swift` 用矢量逐尺寸画出并生成 `Resources/AppIcon.icns`，改图标后重跑它再提交。

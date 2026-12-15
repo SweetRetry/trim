@@ -37,7 +37,13 @@ Trim 是一个自用的 macOS 菜单栏工具。它把系统状态、网速、�
 
 Trim 调用了几个系统私有 API，分别用于 DDC 通讯、内建屏亮度和耳机电量，所以不会上架 App Store。
 
-## 构建与安装
+## 安装
+
+从 [Releases](https://github.com/SweetRetry/trim/releases) 下载最新的 `Trim-版本号.zip`，解压后把 `Trim.app` 拖进“应用程序”。
+
+Trim 用的是自签名证书，没有经过 Apple 公证，所以第一次打开会被系统拦下。点“完成”关掉提示，然后在“系统设置”的“隐私与安全性”页面底部点“仍要打开”。也可以在终端执行 `xattr -dr com.apple.quarantine /Applications/Trim.app`。
+
+## 从源码构建
 
 需要 Xcode 命令行工具，Swift 6.2 或更新。
 
@@ -48,6 +54,8 @@ scripts/build.sh --install
 这条命令会构建、签名，装到 `/Applications/Trim.app` 并启动。首次运行时，它会在 `~/Library/Keychains/trim-signing.keychain-db` 建一个本地签名证书。证书密码保存在 `~/.config/trim/signing-password`。固定签名让系统授权在重新构建后依然有效。
 
 不带 `--install` 时只构建到 `build/Trim.app`。
+
+发布新版本时，先升高 `Resources/Info.plist` 里的版本号，再执行 `scripts/release.sh 发布说明.md`。脚本会检查工作区和版本号，然后构建、打包，并创建 GitHub Release。
 
 ## 权限
 
