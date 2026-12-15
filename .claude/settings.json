@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/release-hook.sh",
+            "timeout": 300,
+            "statusMessage": "检查是否需要发布"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -56,7 +56,7 @@ scripts/build.sh --install
 
 不带 `--install` 时只构建到 `build/Trim.app`。
 
-发布新版本时，升高 `Resources/Info.plist` 里的版本号，在同一个提交里写好 `docs/releases/版本号.md`，推送到 main。CI 会构建、签名并创建 GitHub Release。也可以在本机执行 `scripts/release.sh`，版本已发布时它什么都不做。
+发布新版本时，升高 `Resources/Info.plist` 里的版本号，在同一个提交里写好 `docs/releases/版本号.md`，推送到 main 后执行 `scripts/release.sh`。版本已发布时它什么都不做。用 Claude Code 推送时，项目钩子会自动执行这一步。
 
 ## 权限
 
