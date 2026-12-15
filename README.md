@@ -94,6 +94,8 @@ $Trim --do mute input on
 
 只用 SwiftPM、命令行工具和系统框架，没有第三方依赖。
 
+提交说明用英文，遵循 [Conventional Commits](https://www.conventionalcommits.org/)。`scripts/build.sh` 会启用 `.githooks/pre-push`，推送时拒绝不符合格式的提交。
+
 ## 许可证
 
 [MIT](LICENSE)。

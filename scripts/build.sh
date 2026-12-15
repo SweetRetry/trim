@@ -33,6 +33,8 @@ EOF
   rm -rf "$work"
 fi
 
+git config core.hooksPath .githooks
+
 if grep -rnE '\.font\(\.' Sources/Trim | grep -v '\.font(\.trim'; then
   echo "界面字体只用 Controls.swift 里的 Font.trim* 字级" >&2
   exit 1

@@ -1,0 +1,36 @@
+#!/bin/sh
+zero=0000000000000000000000000000000000000000
+types='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+header="^($types)(\([a-z0-9-]+\))?!?: [a-z0-9].*[^.]$"
+failed=0
+
+reject() {
+  echo "pre-push: $(git log -1 --format='%h %s' "$1")" >&2
+  echo "  $2" >&2
+  failed=1
+}
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" != "$zero" ] && git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
+    commits=$(git rev-list "$remote_sha..$local_sha")
+  else
+    commits=$(git rev-list "$local_sha" --not --remotes="$1")
+  fi
+  for commit in $commits; do
+    message=$(git log -1 --format=%B "$commit")
+    subject=$(printf '%s\n' "$message" | head -n 1)
+    if printf '%s' "$message" | LC_ALL=C grep -q '[^[:print:][:space:]]'; then
+      reject "$commit" "write the message in plain English, ASCII only"
+    elif ! printf '%s\n' "$subject" | grep -Eq "$header"; then
+      reject "$commit" "use 'type(scope): summary' with a type from $types, a lowercase summary and no trailing period"
+    elif [ ${#subject} -gt 72 ]; then
+      reject "$commit" "keep the header within 72 characters"
+    elif [ -n "$(printf '%s\n' "$message" | sed -n 2p)" ]; then
+      reject "$commit" "leave a blank line between the header and the body"
+    fi
+  done
+done
+
+[ "$failed" -eq 0 ] || echo "pre-push: fix with git commit --amend or git rebase, then push again" >&2
+exit "$failed"
