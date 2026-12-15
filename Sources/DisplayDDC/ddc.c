@@ -1,5 +1,6 @@
 #include "DisplayDDC.h"
 #include <IOKit/IOKitLib.h>
+#include <string.h>
 #include <unistd.h>
 
 typedef CFTypeRef IOAVServiceRef;
@@ -22,45 +23,43 @@ static bool attributesMatch(CFTypeRef attributes, uint32_t vendor, uint32_t prod
     return numberEquals(identity, CFSTR("LegacyManufacturerID"), vendor) && numberEquals(identity, CFSTR("ProductID"), product) && numberEquals(identity, CFSTR("SerialNumber"), serial);
 }
 
-static bool isDisplayPipe(io_registry_entry_t entry) {
-    io_iterator_t children;
-    if (IORegistryEntryGetChildIterator(entry, kIOServicePlane, &children) != KERN_SUCCESS) return false;
+static bool framebufferName(uint32_t vendor, uint32_t product, uint32_t serial, io_name_t name) {
+    io_iterator_t iterator;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOMobileFramebufferShim"), &iterator) != KERN_SUCCESS) return false;
     bool found = false;
-    io_registry_entry_t child;
-    while ((child = IOIteratorNext(children))) {
-        found = found || IOObjectConformsTo(child, "IOMobileFramebufferShim");
-        IOObjectRelease(child);
+    io_service_t shim;
+    while ((shim = IOIteratorNext(iterator))) {
+        CFTypeRef attributes = found ? NULL : IORegistryEntrySearchCFProperty(shim, kIOServicePlane, CFSTR("DisplayAttributes"), kCFAllocatorDefault, kIORegistryIterateRecursively);
+        io_registry_entry_t framebuffer = 0;
+        if (attributes && attributesMatch(attributes, vendor, product, serial) && IORegistryEntryGetParentEntry(shim, kIOServicePlane, &framebuffer) == KERN_SUCCESS) {
+            found = IORegistryEntryGetName(framebuffer, name) == KERN_SUCCESS;
+            IOObjectRelease(framebuffer);
+        }
+        if (attributes) CFRelease(attributes);
+        IOObjectRelease(shim);
     }
-    IOObjectRelease(children);
+    IOObjectRelease(iterator);
     return found;
 }
 
-static bool drives(io_service_t proxy, uint32_t vendor, uint32_t product, uint32_t serial) {
-    io_registry_entry_t entry = proxy;
-    IOObjectRetain(entry);
-    for (int depth = 0; depth < 12 && entry; depth++) {
-        if (isDisplayPipe(entry)) {
-            CFTypeRef attributes = IORegistryEntrySearchCFProperty(entry, kIOServicePlane, CFSTR("DisplayAttributes"), kCFAllocatorDefault, kIORegistryIterateRecursively);
-            bool match = attributes && attributesMatch(attributes, vendor, product, serial);
-            if (attributes) CFRelease(attributes);
-            IOObjectRelease(entry);
-            return match;
-        }
-        io_registry_entry_t parent = 0;
-        kern_return_t result = IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent);
-        IOObjectRelease(entry);
-        entry = result == KERN_SUCCESS ? parent : 0;
-    }
-    if (entry) IOObjectRelease(entry);
-    return false;
+static bool servesFramebuffer(io_service_t proxy, const char *framebuffer) {
+    io_registry_entry_t endpoint = 0;
+    io_name_t name = {0};
+    if (IORegistryEntryGetParentEntry(proxy, kIOServicePlane, &endpoint) != KERN_SUCCESS) return false;
+    bool named = IORegistryEntryGetName(endpoint, name) == KERN_SUCCESS;
+    IOObjectRelease(endpoint);
+    size_t length = strlen(framebuffer);
+    return named && strncmp(name, framebuffer, length) == 0 && name[length] == ':';
 }
 
 CFTypeRef DDCServiceCreate(uint32_t vendor, uint32_t product, uint32_t serial) {
+    io_name_t framebuffer = {0};
+    if (!framebufferName(vendor, product, serial, framebuffer)) return NULL;
     io_iterator_t iterator;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("DCPAVServiceProxy"), &iterator) != KERN_SUCCESS) return NULL;
     io_service_t matched = 0, proxy;
     while ((proxy = IOIteratorNext(iterator))) {
-        if (!matched && drives(proxy, vendor, product, serial)) { matched = proxy; continue; }
+        if (!matched && servesFramebuffer(proxy, framebuffer)) { matched = proxy; continue; }
         IOObjectRelease(proxy);
     }
     IOObjectRelease(iterator);
