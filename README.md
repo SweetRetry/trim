@@ -88,4 +88,4 @@ $Trim --do mute input on
 
 ## 许可证
 
-待定。
+[MIT](LICENSE)。
