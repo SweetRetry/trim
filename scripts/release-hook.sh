@@ -2,7 +2,7 @@
 # Claude Code PostToolUse hook for Bash: after the agent pushes main, run release.sh and report back to the agent and the user.
 set -uo pipefail
 command=$(jq -r '.tool_input.command // empty')
-[[ $command =~ '(^|[;&|][[:space:]]*)git( -C [^ ]+)? push' ]] || exit 0
+[[ $command =~ '(^|[;&|][[:space:]]*)git( -C [^ ]+)? push' && $command != *--dry-run* ]] || exit 0
 cd "${0:A:h}/.."
 [[ $(git branch --show-current) == main ]] || exit 0
 
