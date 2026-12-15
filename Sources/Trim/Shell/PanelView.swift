@@ -1,10 +1,19 @@
 import SwiftUI
 
+enum PanelPage: String { case main, sound, mixer, settings }
+
+final class PanelNavigation: ObservableObject {
+    @Published var page = PanelPage.main
+}
+
 struct PanelActions {
+    var navigate: (PanelPage) -> Void = { _ in }
     var selectOutput: (OutputDevice) -> Void = { _ in }
     var setVolume: (Float) -> Void = { _ in }
     var setCap: (Float?) -> Void = { _ in }
     var setMuted: (Bool) -> Void = { _ in }
+    var selectInput: (InputDevice) -> Void = { _ in }
+    var setInputMuted: (Bool) -> Void = { _ in }
     var toggleDisplayMute: (CGDirectDisplayID) -> Void = { _ in }
     var setAppMuted: (String, Bool) -> Void = { _, _ in }
     var setBrightness: (CGDirectDisplayID, Double) -> Void = { _, _ in }
@@ -22,75 +31,69 @@ struct PanelActions {
 
 struct PanelContent: View {
     let output: OutputState
+    var input = InputState()
     var mixer = MixerState()
-    let displays: [ExternalDisplay]
+    let displays: [Display]
     let status: Status
+    var throughput: Throughput?
     var canReadNetworkName = false
     var opensAtLogin = false
     var mediaKeys = MediaKeys.State.off
+    var page = PanelPage.main
     var actions = PanelActions()
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
-                StatusSection(status: status, canReadNetworkName: canReadNetworkName, setWiFi: actions.setWiFi, requestNetworkName: actions.requestNetworkName)
-                settingsMenu
+        ZStack(alignment: .top) {
+            switch page {
+            case .main:
+                mainPage.transition(.offset(x: -48).combined(with: .opacity))
+            case .sound:
+                SoundPage(output: output, input: input, selectOutput: actions.selectOutput, setCap: actions.setCap, selectInput: actions.selectInput) { actions.navigate(.main) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            case .mixer:
+                MixerPage(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setMuted: actions.setAppMuted, setBand: actions.setBand,
+                          applyPreset: actions.applyPreset, setLimiter: actions.setLimiter) { actions.navigate(.main) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            case .settings:
+                SettingsPage(opensAtLogin: opensAtLogin, mediaKeys: mediaKeys, setOpensAtLogin: actions.setOpensAtLogin, setMediaKeys: actions.setMediaKeys) { actions.navigate(.main) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
             }
-            .fixedSize(horizontal: false, vertical: true)
-            AudioSection(state: output, select: actions.selectOutput, setVolume: actions.setVolume, setCap: actions.setCap, setMuted: actions.setMuted,
+        }
+        .padding(8)
+        .frame(width: 320)
+    }
+
+    private var mainPage: some View {
+        VStack(spacing: 6) {
+            StatusSection(status: status, canReadNetworkName: canReadNetworkName, throughput: throughput, setWiFi: actions.setWiFi, requestNetworkName: actions.requestNetworkName)
+            AudioSection(state: output, input: input, mixer: mixer, setVolume: actions.setVolume, setMuted: actions.setMuted,
                          hardwareVolume: speakingDisplay?.volume, setHardwareVolume: { level in speakingDisplay.map { actions.setDisplayVolume($0.id, level) } },
-                         toggleHardwareMute: { speakingDisplay.map { actions.toggleDisplayMute($0.id) } })
-            MixerSection(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setMuted: actions.setAppMuted, setBand: actions.setBand, applyPreset: actions.applyPreset, setLimiter: actions.setLimiter)
+                         toggleHardwareMute: { speakingDisplay.map { actions.toggleDisplayMute($0.id) } },
+                         setInputMuted: actions.setInputMuted, openDevices: { actions.navigate(.sound) }, openMixer: { actions.navigate(.mixer) })
             DisplaySection(displays: displays, setBrightness: actions.setBrightness)
             if mediaKeys == .needsPermission {
                 HStack(spacing: 4) {
                     Text("媒体键控制外接显示器需要辅助功能权限").foregroundStyle(.secondary)
-                    Button("去设置") { openSettings("com.apple.preference.security?Privacy_Accessibility") }
+                    Button("去设置") { SystemSettings.open("com.apple.preference.security?Privacy_Accessibility") }
                         .buttonStyle(.link)
                 }
-                .font(.caption)
+                .font(.trimDetail)
                 .padding(.vertical, 2)
             }
+            HStack {
+                Spacer()
+                FooterButton(title: "设置", symbol: "gearshape") { actions.navigate(.settings) }
+            }
+            .padding(.horizontal, 8)
         }
-        .padding(10)
-        .frame(width: 320)
     }
 
-    private var speakingDisplay: ExternalDisplay? { output.speakingDisplay(in: displays) }
+    private var speakingDisplay: Display? { output.speakingDisplay(in: displays) }
 
-    private var settingsMenu: some View {
-        Menu {
-            Toggle("登录时打开", isOn: Binding(get: { opensAtLogin }, set: actions.setOpensAtLogin))
-            Toggle("媒体键控制外接显示器", isOn: Binding(get: { mediaKeys != .off }, set: actions.setMediaKeys))
-            Divider()
-            Button("声音设置…") { openSettings("com.apple.Sound-Settings.extension") }
-            Button("显示器设置…") { openSettings("com.apple.Displays-Settings.extension") }
-            Button("电池设置…") { openSettings("com.apple.Battery-Settings.extension") }
-            Button("网络设置…") { openSettings("com.apple.wifi-settings-extension") }
-            Divider()
-            Button("退出 Trim") { NSApp.terminate(nil) }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(width: 26)
-                .frame(maxHeight: .infinity)
-                .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .menuIndicator(.hidden)
-        .help("更多")
-    }
-
-    private func openSettings(_ pane: String) {
-        if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
-    }
 }
 
 extension OutputState {
-    func speakingDisplay(in displays: [ExternalDisplay]) -> ExternalDisplay? {
+    func speakingDisplay(in displays: [Display]) -> Display? {
         guard let device = current, device.kind == .display, device.volume == nil else { return nil }
         return displays.named(device.name)
     }
@@ -99,24 +102,32 @@ extension OutputState {
 struct PanelView: View {
     @ObservedObject var status: StatusStore
     @ObservedObject var output: OutputStore
+    @ObservedObject var input: InputStore
     @ObservedObject var mixer: MixerStore
     @ObservedObject var displays: DisplayStore
     @ObservedObject var mediaKeys: MediaKeys
+    @ObservedObject var navigation: PanelNavigation
 
     var body: some View {
         PanelContent(
             output: output.state,
+            input: input.state,
             mixer: mixer.state,
             displays: displays.displays,
             status: status.status,
+            throughput: status.throughput,
             canReadNetworkName: status.canReadNetworkName,
             opensAtLogin: status.opensAtLogin,
             mediaKeys: mediaKeys.state,
+            page: navigation.page,
             actions: PanelActions(
+                navigate: { page in withAnimation(Motion.page) { navigation.page = page } },
                 selectOutput: output.select,
                 setVolume: output.setVolume,
                 setCap: output.setCap,
                 setMuted: output.setMuted,
+                selectInput: input.select,
+                setInputMuted: input.setMuted,
                 toggleDisplayMute: { _ = displays.toggleMute($0) },
                 setAppMuted: mixer.setMuted,
                 setBrightness: displays.setBrightness,

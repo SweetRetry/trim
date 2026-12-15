@@ -1,12 +1,15 @@
 import AppKit
 import Combine
+import SwiftUI
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let status = StatusStore()
     private let output = OutputStore()
+    private let input = InputStore()
     private let mixer = MixerStore()
     private let displays = DisplayStore()
     private let mediaKeys = MediaKeys()
+    private let navigation = PanelNavigation()
     private let hud = HUD()
     private var controller: StatusItemController?
     private var exposureWatch: AnyCancellable?
@@ -20,7 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         stateRequests.resume()
         Remote.listen { [unowned self] in self.run($0) }
-        controller = StatusItemController(status: status, panel: PanelView(status: status, output: output, mixer: mixer, displays: displays, mediaKeys: mediaKeys))
+        controller = StatusItemController(
+            status: status,
+            panel: PanelView(status: status, output: output, input: input, mixer: mixer, displays: displays, mediaKeys: mediaKeys, navigation: navigation),
+            didShow: { [unowned self] in
+                status.refresh()
+                output.refreshBatteries()
+            },
+            didHide: { [unowned self] in navigation.page = .main }
+        )
         exposureWatch = output.$state.map(\.exposure.isOver).removeDuplicates().dropFirst().filter { $0 }.sink { [hud] _ in
             hud.show(symbol: "ear.trianglebadge.exclamationmark", message: "今日高音量收听已超过 \(Exposure.dailyLimit / 60) 分钟")
         }
@@ -29,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func handle(_ key: MediaKey) -> Bool {
         switch key {
         case .brightnessUp, .brightnessDown:
-            guard let display = displays.display(at: NSEvent.mouseLocation),
+            guard let display = displays.display(at: NSEvent.mouseLocation), display.control != .builtIn,
                   let level = displays.stepBrightness(display.id, up: key == .brightnessUp)
             else { return false }
             hud.show(symbol: "sun.max.fill", level: level, on: screen(display.id))
@@ -51,7 +62,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case ("preset", let name?, _): mixer.applyPreset(name)
         case ("limiter", let on?, _): mixer.setLimiter(on == "on")
         case ("panel", let state?, _): controller?.setShown(state == "show")
+        case ("page", let name?, _): withAnimation(Motion.page) { navigation.page = PanelPage(rawValue: name) ?? .main }
+        case ("brightness", let name?, let value?): displays.displays.first { $0.name == name }.map { displays.setBrightness($0.id, Double(value) ?? 1) }
         case ("mute", "output", let state?): output.setMuted(state == "on")
+        case ("mute", "input", let state?): input.setMuted(state == "on")
         case ("mute", let app?, let state?): mixer.setMuted(app, state == "on")
         default: break
         }
@@ -60,12 +74,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func stateReport() -> String {
         let outputs = output.state.devices.map { device in
             let cap = output.state.caps[device.uid].map { " cap=\($0)" } ?? ""
-            return "output \(device.id == output.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) kind=\(device.kind) volume=\(device.volume.map { String($0) } ?? "none") muted=\(device.isMuted)\(cap)"
+            let battery = device.battery.map { " battery=L\($0.left ?? -1)/R\($0.right ?? -1)/C\($0.caseLevel ?? -1)" } ?? ""
+            return "output \(device.id == output.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) kind=\(device.kind) volume=\(device.volume.map { String($0) } ?? "none") muted=\(device.isMuted)\(cap)\(battery)"
         }
+        let inputs = input.state.devices.map { device in
+            "input \(device.id == input.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) muted=\(device.isMuted.map { String($0) } ?? "unsupported")"
+        }
+        let network = "network " + (status.throughput.map { "down=\(Int($0.down))B/s up=\(Int($0.up))B/s" } ?? "warming") + " samples=\(status.samples)"
         let screens = displays.displays.map { display in
             "display \(display.name) control=\(display.control) brightness=\(display.brightness) volume=\(display.volume.map { String($0) } ?? "none")"
         }
-        return (outputs + screens + ["wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : "")\($0.isMuted ? "(muted)" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
+        return (outputs + inputs + screens + [network, "wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : "")\($0.isMuted ? "(muted)" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
     }
 
     private func screen(_ id: CGDirectDisplayID) -> NSScreen? {

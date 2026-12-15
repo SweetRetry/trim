@@ -13,6 +13,7 @@
     <key>LSMinimumSystemVersion</key><string>26.0</string>
     <key>LSUIElement</key><true/>
     <key>NSAudioCaptureUsageDescription</key><string>Trim 需要读取系统音频，才能按应用调节音量、做均衡和响度保护。音频只在本机实时处理，不会被录制或上传。</string>
+    <key>NSBluetoothAlwaysUsageDescription</key><string>Trim 需要蓝牙权限，才能在面板里显示耳机电量。</string>
     <key>NSLocationUsageDescription</key><string>Trim 需要定位权限，才能读取当前 Wi‑Fi 的网络名称。位置信息不会被记录或上传。</string>
     <key>NSLocationWhenInUseUsageDescription</key><string>Trim 需要定位权限，才能读取当前 Wi‑Fi 的网络名称。位置信息不会被记录或上传。</string>
 </dict>

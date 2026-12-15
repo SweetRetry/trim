@@ -2,33 +2,25 @@ import SwiftUI
 
 struct AudioSection: View {
     let state: OutputState
-    let select: (OutputDevice) -> Void
+    var input = InputState()
+    var mixer = MixerState()
     let setVolume: (Float) -> Void
-    let setCap: (Float?) -> Void
     let setMuted: (Bool) -> Void
     var hardwareVolume: Double?
     var setHardwareVolume: (Double) -> Void = { _ in }
     var toggleHardwareMute: () -> Void = {}
+    var setInputMuted: (Bool) -> Void = { _ in }
+    var openDevices: () -> Void = {}
+    var openMixer: () -> Void = {}
 
     var body: some View {
         Card {
-            HStack(spacing: 8) {
-                Image(systemName: state.current?.symbol ?? "speaker.slash.fill")
-                    .frame(width: 20)
-                Menu {
-                    ForEach(state.devices) { device in
-                        Button { select(device) } label: {
-                            Label(device.name, systemImage: device.id == state.currentID ? "checkmark" : device.symbol)
-                        }
-                    }
-                } label: {
-                    Text(state.current?.name ?? "无输出设备").font(.headline)
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                Spacer()
-                if state.current?.volume != nil { capMenu }
+            NavigationRow(title: state.current?.name ?? "无输出设备", font: .trimTitle, action: openDevices) {
+                Image(systemName: state.current?.symbol ?? "speaker.slash.fill").font(.trimSymbol).frame(width: 20)
+            } trailing: {
+                EmptyView()
             }
+            .help("切换输出设备与最大音量")
 
             if let volume = state.current?.volume {
                 LevelSlider(value: Double(volume), limit: state.currentCap.map(Double.init), symbol: "speaker.wave.3.fill",
@@ -38,38 +30,78 @@ struct AudioSection: View {
             } else if let hardwareVolume {
                 LevelSlider(value: hardwareVolume, symbol: "speaker.wave.3.fill", isMuted: hardwareVolume == 0, toggleMute: toggleHardwareMute, onChange: setHardwareVolume)
             } else if state.current != nil {
-                Text("音量由显示器按键控制").font(.callout).foregroundStyle(.secondary)
+                Text("音量由显示器按键控制").font(.trimDetail).foregroundStyle(.secondary)
+            }
+
+            if state.current?.kind == .headphones, let battery = state.current?.battery {
+                Label(Self.summary(battery), systemImage: "battery.75percent")
+                    .font(.trimDetail).monospacedDigit()
+                    .foregroundStyle((battery.lowest ?? 100) <= 20 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
             }
 
             if state.current?.kind == .headphones, state.exposure.loudSeconds > 0 {
                 Label("今日高音量收听约 \(state.exposure.loudSeconds / 60) 分钟", systemImage: "ear")
-                    .font(.caption)
+                    .font(.trimDetail)
                     .foregroundStyle(state.exposure.isOver ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+            }
+
+            Divider()
+            VStack(spacing: 0) {
+                if let microphone = input.current { microphoneRow(microphone) }
+                NavigationRow(title: "应用音量与均衡", action: openMixer) {
+                    Image(systemName: "slider.horizontal.3").font(.trimSymbol).frame(width: 20)
+                } trailing: {
+                    Text(mixerSummary).font(.trimDetail).foregroundStyle(mixerFailed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                }
             }
         }
     }
 
-    private static let capChoices: [Float] = [0.5, 0.6, 0.7, 0.8, 0.9]
-
-    private var capMenu: some View {
-        Menu {
-            Button { setCap(nil) } label: {
-                Label("不限制", systemImage: state.currentCap == nil ? "checkmark" : "")
+    private func microphoneRow(_ microphone: InputDevice) -> some View {
+        let isMuted = microphone.isMuted == true
+        return HStack(spacing: 8) {
+            Button { setInputMuted(!isMuted) } label: {
+                Image(systemName: isMuted ? "mic.slash.fill" : "mic.fill")
+                    .font(.trimSymbol)
+                    .contentTransition(.symbolEffect(.replace))
+                    .foregroundStyle(isMuted ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
             }
-            Divider()
-            ForEach(Self.capChoices, id: \.self) { cap in
-                Button { setCap(cap) } label: {
-                    Label("\(Int(cap * 100))%", systemImage: state.currentCap == cap ? "checkmark" : "")
+            .buttonStyle(.plain)
+            .disabled(!microphone.canMute)
+            .help(isMuted ? "取消麦克风静音" : "麦克风静音")
+            NavigationRow(title: microphone.name, action: openDevices) {
+                EmptyView()
+            } trailing: {
+                if isMuted {
+                    Text("已静音").font(.trimDetail).foregroundStyle(.red).transition(.opacity)
                 }
             }
-        } label: {
-            Text(state.currentCap.map { "上限 \(Int(($0 * 100).rounded()))%" } ?? "无上限")
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
+            .help("切换输入设备")
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("设备最大音量")
+        .animation(Motion.spring, value: isMuted)
+    }
+
+    private var mixerFailed: Bool {
+        if case .failed = mixer.phase { return true }
+        return false
+    }
+
+    private var mixerSummary: String {
+        switch mixer.phase {
+        case .off: return "已关闭"
+        case .starting: return "正在启动"
+        case .failed: return "启动失败"
+        case .running:
+            let playing = mixer.visibleApps.filter(\.isPlaying).count
+            return mixer.presetName + (playing > 0 ? " · \(playing) 个应用" : "")
+        }
+    }
+
+    private static func summary(_ battery: HeadphoneBattery) -> String {
+        [battery.left.map { "左 \($0)%" }, battery.right.map { "右 \($0)%" }, battery.caseLevel.map { "充电盒 \($0)%" }]
+            .compactMap { $0 }
+            .joined(separator: " · ")
     }
 }

@@ -68,6 +68,12 @@ final class OutputStore: ObservableObject {
         enforceCaps()
     }
 
+    func refreshBatteries() {
+        for index in state.devices.indices where state.devices[index].kind == .headphones {
+            state.devices[index].battery = HeadphoneBattery.read(deviceUID: state.devices[index].uid)
+        }
+    }
+
     func select(_ device: OutputDevice) {
         Hardware.write(Hardware.system, kAudioHardwarePropertyDefaultOutputDevice, Hardware.global, device.id)
         Hardware.write(Hardware.system, kAudioHardwarePropertyDefaultSystemOutputDevice, Hardware.global, device.id)

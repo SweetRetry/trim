@@ -10,6 +10,7 @@ struct OutputDevice: Identifiable, Equatable {
     let kind: Kind
     var volume: Float?
     var isMuted = false
+    var battery: HeadphoneBattery?
 
     var symbol: String {
         switch kind {
@@ -33,9 +34,11 @@ extension OutputDevice {
         else { return nil }
 
         let kind: Kind
+        var battery: HeadphoneBattery?
         switch Hardware.read(id, kAudioDevicePropertyTransportType, as: UInt32.self) {
         case kAudioDeviceTransportTypeBluetooth, kAudioDeviceTransportTypeBluetoothLE:
             kind = .headphones
+            battery = HeadphoneBattery.read(deviceUID: uid)
         case kAudioDeviceTransportTypeDisplayPort, kAudioDeviceTransportTypeHDMI:
             kind = .display
         case kAudioDeviceTransportTypeBuiltIn:
@@ -44,6 +47,6 @@ extension OutputDevice {
             kind = .other
         }
         self.init(id: id, uid: uid, name: name, kind: kind, volume: Hardware.read(id, Hardware.virtualMainVolume, Hardware.output, as: Float32.self),
-                  isMuted: Hardware.read(id, kAudioDevicePropertyMute, Hardware.output, as: UInt32.self) == 1)
+                  isMuted: Hardware.read(id, kAudioDevicePropertyMute, Hardware.output, as: UInt32.self) == 1, battery: battery)
     }
 }

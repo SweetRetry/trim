@@ -38,11 +38,13 @@ private struct PanelChrome<Content: View>: View {
 }
 
 final class StatusItemController: NSObject {
-    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let panel = PanelWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let hosting = PanelHostingView(rootView: AnyView(EmptyView()))
     private let chrome = Chrome()
     private let status: StatusStore
+    private let didShow: () -> Void
+    private let didHide: () -> Void
     private var subscription: AnyCancellable?
     private var appearanceObservation: NSKeyValueObservation?
     private var monitors: [Any] = []
@@ -54,8 +56,10 @@ final class StatusItemController: NSObject {
     private static let screenMargin: CGFloat = 8
     private static let arrivalDrop: CGFloat = 6
 
-    init(status: StatusStore, panel content: some View) {
+    init(status: StatusStore, panel content: some View, didShow: @escaping () -> Void, didHide: @escaping () -> Void) {
         self.status = status
+        self.didShow = didShow
+        self.didHide = didHide
         super.init()
         item.autosaveName = "TrimStatus"
 
@@ -74,16 +78,17 @@ final class StatusItemController: NSObject {
         button.target = self
         button.action = #selector(toggle)
         button.imagePosition = .imageOnly
-        subscription = status.$status.removeDuplicates().sink { [weak self] in self?.render($0) }
+        subscription = status.$status.combineLatest(status.$throughput).removeDuplicates { $0 == $1 }.sink { [weak self] in self?.render($0, $1) }
         appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             guard let self else { return }
-            self.render(self.status.status)
+            self.render(self.status.status, self.status.throughput)
         }
     }
 
-    private func render(_ status: Status) {
-        item.button?.image = Glyph.image(status)
-        item.button?.setAccessibilityLabel(status.accessibilityLabel)
+    private func render(_ status: Status, _ throughput: Throughput?) {
+        let image = Glyph.menuBarImage(status, throughput: throughput)
+        item.button?.image = image
+        item.button?.setAccessibilityLabel(image.accessibilityDescription)
     }
 
     func setShown(_ shown: Bool) {
@@ -95,7 +100,7 @@ final class StatusItemController: NSObject {
     }
 
     private func show() {
-        status.refresh()
+        didShow()
         if contentSize == .zero { contentSize = hosting.fittingSize }
         chrome.height = contentSize.height
         guard let frame = windowFrame(contentHeight: contentSize.height) else { return }
@@ -129,6 +134,7 @@ final class StatusItemController: NSObject {
         }, completionHandler: { [weak self] in
             guard let self, !self.isShown else { return }
             self.panel.orderOut(nil)
+            self.didHide()
         })
     }
 

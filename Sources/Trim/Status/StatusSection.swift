@@ -3,6 +3,7 @@ import SwiftUI
 struct StatusSection: View {
     let status: Status
     let canReadNetworkName: Bool
+    var throughput: Throughput?
     let setWiFi: (Bool) -> Void
     let requestNetworkName: () -> Void
 
@@ -17,55 +18,63 @@ struct StatusSection: View {
     }
 
     private func battery(_ power: Power) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
                 Image(systemName: symbol(power))
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.trimTitle)
                     .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(color(power.tone))
-                    .frame(width: 26, height: 26)
+                    .frame(width: 24, height: 24)
                 Text("\(power.level)%")
-                    .font(.headline)
+                    .font(.trimTitle)
                     .monospacedDigit()
                     .foregroundStyle(color(power.tone))
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(detail(power)).font(.caption).foregroundStyle(.secondary)
+                Text(detail(power)).font(.trimDetail).foregroundStyle(.secondary)
                 if power.lowPowerMode {
-                    Text("低电量模式").font(.caption).foregroundStyle(.yellow)
+                    Text("低电量模式").font(.trimDetail).foregroundStyle(.yellow)
                 }
             }
         }
     }
 
     private var wifi: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                IconToggle(symbol: status.wifi == .off ? "wifi.slash" : "wifi", isOn: status.wifi != .off) { setWiFi(status.wifi == .off) }
+                IconToggle(symbol: status.wifi == .off ? "wifi.slash" : "wifi", level: status.wifi == .off ? nil : Double(status.wifi.bars) / 3, isOn: status.wifi != .off) { setWiFi(status.wifi == .off) }
                     .help(status.wifi == .off ? "打开 Wi‑Fi" : "关闭 Wi‑Fi")
-                Text(networkName ?? "Wi‑Fi").font(.headline).lineLimit(1)
+                    .accessibilityValue(signalDescription)
+                Text(networkName ?? "Wi‑Fi").font(.trimTitle).lineLimit(1)
             }
-            VStack(alignment: .leading, spacing: 2) {
-                Group {
-                    switch status.wifi {
-                    case .off:
-                        Text("已关闭")
-                    case .disconnected:
-                        Text("未连接")
-                    case .connected(let bars, let ssid):
-                        HStack(spacing: 4) {
-                            if ssid == nil && !canReadNetworkName {
-                                Button("显示网络名称", action: requestNetworkName).buttonStyle(.link).foregroundStyle(.tint)
-                                Text("·")
-                            }
-                            Text("信号" + ["", "弱", "中", "强"][bars]).fixedSize()
+            Group {
+                switch status.wifi {
+                case .off:
+                    Text("已关闭")
+                case .disconnected:
+                    Text("未连接")
+                case .connected(_, let ssid) where ssid == nil && !canReadNetworkName:
+                    Button("显示网络名称", action: requestNetworkName).buttonStyle(.link).foregroundStyle(.tint)
+                case .connected:
+                    if let throughput {
+                        HStack(spacing: 8) {
+                            Label(Throughput.label(throughput.down), systemImage: "arrow.down")
+                            Label(Throughput.label(throughput.up), systemImage: "arrow.up")
                         }
+                        .labelStyle(RateLabelStyle())
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                     }
                 }
-                .font(.caption)
-                .foregroundStyle(.secondary)
             }
+            .font(.trimDetail)
+            .foregroundStyle(.secondary)
         }
+    }
+
+    private var signalDescription: String {
+        status.wifi == .off ? "已关闭" : "信号" + ["无", "弱", "中", "强"][status.wifi.bars]
     }
 
     private var networkName: String? {
@@ -104,5 +113,14 @@ struct StatusSection: View {
 
     private func duration(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) 分钟" : "\(minutes / 60) 小时 \(minutes % 60) 分钟"
+    }
+}
+
+private struct RateLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 2) {
+            configuration.icon.font(.trimMicro)
+            configuration.title
+        }
     }
 }

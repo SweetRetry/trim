@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct MixerSection: View {
+struct MixerPage: View {
     let state: MixerState
     let setEnabled: (Bool) -> Void
     let setGain: (String, Float) -> Void
@@ -8,65 +8,51 @@ struct MixerSection: View {
     let setBand: (Int, Float) -> Void
     let applyPreset: (String) -> Void
     let setLimiter: (Bool) -> Void
-    static let expandedKey = "equalizerExpanded"
-    @AppStorage(MixerSection.expandedKey) private var showsBands = false
+    let back: () -> Void
 
     var body: some View {
-        Card {
-            HStack(spacing: 8) {
-                Image(systemName: "slider.horizontal.3").frame(width: 20)
-                Text("应用音量与均衡").font(.headline)
-                Spacer()
+        VStack(spacing: 6) {
+            PageHeader(title: "应用音量与均衡", back: back) {
                 Toggle("应用音量与均衡", isOn: Binding(get: { state.phase != .off }, set: setEnabled))
                     .labelsHidden()
                     .toggleStyle(.switch)
-                    .controlSize(.small)
+                    .controlSize(.mini)
             }
-
             switch state.phase {
             case .off:
-                EmptyView()
+                Card { Text("开启后可按应用调节音量，并使用均衡与突发响度保护。").font(.trimDetail).foregroundStyle(.secondary) }
             case .starting:
-                Text("正在启动").font(.callout).foregroundStyle(.secondary)
+                Card { Text("正在启动").font(.trimDetail).foregroundStyle(.secondary) }
             case .failed(let message):
-                Text(message).font(.callout).foregroundStyle(.orange)
+                Card { Text(message).font(.trimDetail).foregroundStyle(.orange) }
             case .running:
-                if state.visibleApps.isEmpty {
-                    AppRowPlaceholder().transition(.opacity)
-                }
-                ForEach(state.visibleApps) { app in
-                    HStack(spacing: 8) {
-                        AppIcon(pid: app.pid).frame(width: 20, height: 20).opacity(app.isPlaying ? 1 : 0.45).help(app.name)
-                        LevelSlider(value: Double(app.gain), symbol: "speaker.wave.3.fill", height: 20, isMuted: app.isMuted, toggleMute: { setMuted(app.id, !app.isMuted) }) { setGain(app.id, Float($0)) }
+                Card {
+                    if state.visibleApps.isEmpty {
+                        AppRowPlaceholder().transition(.opacity)
                     }
-                    .accessibilityLabel(app.name)
-                    .transition(.opacity)
-                }
-                Divider()
-                HStack {
-                    Button { withAnimation(Motion.spring) { showsBands.toggle() } } label: {
-                        HStack(spacing: 4) {
-                            Text("均衡").font(.callout.weight(.medium))
-                            Text(state.presetName).font(.callout).foregroundStyle(.secondary)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.secondary)
-                                .rotationEffect(.degrees(showsBands ? 90 : 0))
+                    ForEach(state.visibleApps) { app in
+                        HStack(spacing: 8) {
+                            AppIcon(pid: app.pid).frame(width: 20, height: 20).opacity(app.isPlaying ? 1 : 0.45).help(app.name)
+                            LevelSlider(value: Double(app.gain), symbol: "speaker.wave.3.fill", height: 20, isMuted: app.isMuted, toggleMute: { setMuted(app.id, !app.isMuted) }) { setGain(app.id, Float($0)) }
                         }
-                        .contentShape(Rectangle())
+                        .accessibilityLabel(app.name)
+                        .transition(.opacity)
                     }
-                    .buttonStyle(.plain)
-                    Spacer()
-                    Toggle("突发响度保护", isOn: Binding(get: { state.limiter }, set: setLimiter))
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .help("广告、视频切换或会议接入时的突发响度会被压低至此前水平")
                 }
-                if showsBands {
+                Card {
+                    HStack(spacing: 6) {
+                        Text("均衡").font(.trimTitle)
+                        Text(state.presetName).font(.trimDetail).foregroundStyle(.secondary)
+                    }
                     PresetChips(current: state.presetName, apply: applyPreset)
                     BandEditor(bands: state.bands, onChange: setBand)
+                    Divider()
+                    Toggle(isOn: Binding(get: { state.limiter }, set: setLimiter)) {
+                        Text("突发响度保护").font(.trimBody).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .help("广告、视频切换或会议接入时的突发响度会被压低至此前水平")
                 }
             }
         }
@@ -79,11 +65,11 @@ private struct AppRowPlaceholder: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "app.dashed")
-                .font(.system(size: 17))
+                .font(.trimTitle)
                 .foregroundStyle(.tertiary)
                 .frame(width: 20, height: 20)
             Text("暂无播放中的应用")
-                .font(.caption)
+                .font(.trimDetail)
                 .foregroundStyle(.tertiary)
                 .padding(.leading, 10)
                 .frame(maxWidth: .infinity, minHeight: 20, alignment: .leading)
@@ -112,16 +98,7 @@ private struct PresetChips: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(Equalizer.presets, id: \.name) { preset in
-                let isCurrent = preset.name == current
-                Button { apply(preset.name) } label: {
-                    Text(preset.name)
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(isCurrent ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                        .padding(.horizontal, 8)
-                        .frame(height: 22)
-                        .background(isCurrent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule())
-                }
-                .buttonStyle(.plain)
+                ChipButton(title: preset.name, isOn: preset.name == current) { apply(preset.name) }
             }
         }
     }
@@ -138,7 +115,7 @@ private struct BandEditor: View {
                     BandHandle(position: Double(bands[index] / (2 * Equalizer.range)) + 0.5) {
                         onChange(index, Float($0 - 0.5) * 2 * Equalizer.range)
                     }
-                    Text(Equalizer.labels[index]).font(.system(size: 8, weight: .medium)).foregroundStyle(.secondary)
+                    Text(Equalizer.labels[index]).font(.trimMicro).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
             }
@@ -171,6 +148,6 @@ private struct BandHandle: View {
                 onChange(1 - min(max((drag.location.y - knob / 2) / travel, 0), 1))
             })
         }
-        .frame(height: 60)
+        .frame(height: 52)
     }
 }

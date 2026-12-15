@@ -8,10 +8,14 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
     @Published private(set) var status: Status
     @Published private(set) var canReadNetworkName: Bool
     @Published private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
+    @Published private(set) var throughput: Throughput?
 
     private let wifiClient = CWWiFiClient.shared()
     private let location = CLLocationManager()
     private var timer: Timer?
+    private var sampler: Timer?
+    private var lastCounters: NetworkCounters?
+    private(set) var samples = 0
 
     override init() {
         status = Status(power: Self.readPower(), wifi: Self.readWiFi(CWWiFiClient.shared()))
@@ -20,6 +24,7 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
         location.delegate = self
         observePower()
         observeWiFi()
+        startSampling()
         timer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in self?.refresh() }
         NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -28,6 +33,20 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
 
     func refresh() {
         status = Status(power: Self.readPower(), wifi: Self.readWiFi(wifiClient))
+    }
+
+    private func startSampling() {
+        lastCounters = NetworkCounters.read()
+        let sampler = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.sampleThroughput() }
+        RunLoop.main.add(sampler, forMode: .common)
+        self.sampler = sampler
+    }
+
+    private func sampleThroughput() {
+        let now = NetworkCounters.read()
+        if let lastCounters { throughput = now.rate(since: lastCounters) }
+        lastCounters = now
+        samples += 1
     }
 
     func setWiFi(on: Bool) {

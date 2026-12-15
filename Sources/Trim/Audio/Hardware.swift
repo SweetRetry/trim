@@ -5,6 +5,7 @@ enum Hardware {
     static let system = AudioObjectID(kAudioObjectSystemObject)
     static let global = kAudioObjectPropertyScopeGlobal
     static let output = kAudioDevicePropertyScopeOutput
+    static let input = kAudioDevicePropertyScopeInput
     static let virtualMainVolume: AudioObjectPropertySelector = 0x766D_7663
 
     static func address(_ selector: AudioObjectPropertySelector, _ scope: AudioObjectPropertyScope) -> AudioObjectPropertyAddress {
