@@ -1,7 +1,7 @@
 import CoreGraphics
 
-struct ExternalDisplay: Identifiable, Equatable {
-    enum Control: Equatable { case hardware, gamma }
+struct Display: Identifiable, Equatable {
+    enum Control: Equatable { case builtIn, hardware, gamma }
 
     let id: CGDirectDisplayID
     let name: String
@@ -10,8 +10,9 @@ struct ExternalDisplay: Identifiable, Equatable {
     var volume: Double?
 }
 
-extension [ExternalDisplay] {
-    func named(_ name: String) -> ExternalDisplay? {
-        first { $0.name == name } ?? (count == 1 ? first : nil)
+extension [Display] {
+    func named(_ name: String) -> Display? {
+        let external = filter { $0.control != .builtIn }
+        return external.first { $0.name == name } ?? (external.count == 1 ? external.first : nil)
     }
 }

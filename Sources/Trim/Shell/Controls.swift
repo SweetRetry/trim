@@ -1,33 +1,236 @@
 import SwiftUI
 
+extension Font {
+    static let trimTitle = Font.system(size: 13, weight: .semibold)
+    static let trimBody = Font.system(size: 12)
+    static let trimDetail = Font.system(size: 11)
+    static let trimMicro = Font.system(size: 9, weight: .semibold)
+    static let trimSymbol = Font.system(size: 12, weight: .semibold)
+    static let trimHUDSymbol = Font.system(size: 15, weight: .semibold)
+}
+
 enum Motion {
     static let duration = 0.16
     static let spring = Animation.snappy(duration: duration)
+    static let page = Animation.snappy(duration: 0.24)
+}
+
+enum SystemSettings {
+    static func open(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:" + pane) { NSWorkspace.shared.open(url) }
+    }
 }
 
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .padding(12)
+        VStack(alignment: .leading, spacing: 8) { content }
+            .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }
 
-struct IconToggle: View {
-    let symbol: String
+struct Chevron: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(.trimMicro)
+            .foregroundStyle(.secondary)
+    }
+}
+
+struct ChipButton: View {
+    let title: String
     let isOn: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
+            Text(title)
+                .font(.trimDetail)
+                .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .padding(.horizontal, 8)
+                .frame(height: 22)
+                .background(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.08)), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct NavigationRow<Leading: View, Trailing: View>: View {
+    let title: String
+    var font = Font.trimBody
+    let action: () -> Void
+    @ViewBuilder var leading: Leading
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                leading
+                Text(title).font(font).lineLimit(1)
+                Spacer(minLength: 0)
+                trailing
+                Chevron()
+            }
+            .hoverHighlight()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct ChoiceRow: View {
+    let symbol: String
+    let title: String
+    var detail: String?
+    var isSelected = false
+    var opensElsewhere = false
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .font(.trimSymbol)
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                    .frame(width: 24, height: 24)
+                    .background(isSelected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.1)), in: Circle())
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(title).font(.trimBody).lineLimit(1)
+                    if let detail { Text(detail).font(.trimDetail).foregroundStyle(.secondary) }
+                }
+                Spacer(minLength: 0)
+                if isSelected {
+                    Image(systemName: "checkmark").font(.trimMicro).foregroundStyle(.tint)
+                } else if opensElsewhere {
+                    Image(systemName: "arrow.up.forward").font(.trimMicro).foregroundStyle(.tertiary)
+                }
+            }
+            .hoverHighlight()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+struct PageHeader<Trailing: View>: View {
+    let title: String
+    let back: () -> Void
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack {
+            Button(action: back) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left").font(.trimSymbol)
+                    Text(title).font(.trimTitle)
+                }
+                .hoverHighlight()
+            }
+            .buttonStyle(.plain)
+            Spacer()
+            trailing
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+    }
+}
+
+extension PageHeader where Trailing == EmptyView {
+    init(title: String, back: @escaping () -> Void) {
+        self.init(title: title, back: back) { EmptyView() }
+    }
+}
+
+struct FooterButton: View {
+    let title: String
+    var symbol: String?
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if let symbol { Label(title, systemImage: symbol) } else { Text(title) }
+            }
+            .font(.trimDetail)
+            .foregroundStyle(.secondary)
+            .hoverHighlight()
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private final class HoverState: ObservableObject {
+    @Published var isHovered = false
+}
+
+private struct HoverHighlight: ViewModifier {
+    @StateObject private var hover = HoverState()
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        content
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(hover.isHovered ? AnyShapeStyle(.primary.opacity(0.07)) : AnyShapeStyle(.clear), in: shape)
+            .background(HoverTracker { isHovered in
+                if hover.isHovered != isHovered { hover.isHovered = isHovered }
+            })
+            .contentShape(shape)
+            .padding(.horizontal, -6)
+    }
+}
+
+private struct HoverTracker: NSViewRepresentable {
+    let onChange: (Bool) -> Void
+
+    func makeNSView(context: Context) -> TrackingView {
+        let view = TrackingView()
+        view.onChange = onChange
+        return view
+    }
+
+    func updateNSView(_ view: TrackingView, context: Context) {
+        view.onChange = onChange
+    }
+
+    final class TrackingView: NSView {
+        var onChange: (Bool) -> Void = { _ in }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+        }
+
+        override func mouseEntered(with event: NSEvent) { onChange(true) }
+        override func mouseExited(with event: NSEvent) { onChange(containsPointer) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        private var containsPointer: Bool {
+            guard let window else { return false }
+            return bounds.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
+        }
+    }
+}
+
+extension View {
+    func hoverHighlight() -> some View { modifier(HoverHighlight()) }
+}
+
+struct IconToggle: View {
+    let symbol: String
+    var level: Double?
+    let isOn: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol, variableValue: level)
+                .font(.trimSymbol)
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-                .frame(width: 26, height: 26)
+                .frame(width: 24, height: 24)
                 .background(isOn ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.primary.opacity(0.1)), in: Circle())
         }
         .buttonStyle(.plain)
@@ -38,7 +241,7 @@ struct LevelSlider: View {
     let value: Double
     var limit: Double?
     let symbol: String
-    var height: CGFloat = 26
+    var height: CGFloat = 24
     var isMuted = false
     var toggleMute: (() -> Void)?
     let onChange: (Double) -> Void
@@ -64,7 +267,7 @@ struct LevelSlider: View {
             .clipShape(Capsule())
             .overlay(alignment: .leading) {
                 Image(systemName: isMuted ? "speaker.slash.fill" : symbol, variableValue: isMuted ? nil : value)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.trimSymbol)
                     .contentTransition(.symbolEffect(.replace))
                     .foregroundStyle(Color.black.opacity(0.62))
                     .frame(width: height, height: height)

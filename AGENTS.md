@@ -27,10 +27,11 @@
 - **验证。** 以装到本机后实际看到、听到的结果为准。图标改动用 `Trim --snapshot out.png` 出全状态图并查看。会改动系统音量或屏幕亮度的验证，结束时恢复原值并读回确认。
 - **App 图标。** 由 `scripts/app-icon.swift` 用矢量逐尺寸画出并生成 `Resources/AppIcon.icns`，改图标后重跑它再提交。
 - **界面文案。** 中文。
-- **菜单栏表达。** 菜单栏里的项用图标表达，状态变化用同一图标的变体。
+- **字体。** 界面只用 `Shell/Controls.swift` 里的 `Font.trim*` 字级，`scripts/build.sh` 发现其他写法会中止构建。
+- **菜单栏表达。** 菜单栏里的项用图标表达，状态变化用同一图标的变体。唯一的文字例外是图标右侧两行上下行网速，它画在同一个状态项里，列宽固定。
 - **注释。** 用命名和结构表达意图，注释只留给代码说不出的原因。
 - **验证程序。** 放在 `spikes/`，结论写回 `docs/mlp.md`，对应模块落地后删除。
-- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|gain 包名 0.5|band 5 6|preset 平直|limiter on|panel show|mute output on|mute 包名 on>` 不经界面驱动正在运行的混音器和面板，面板尺寸可配合 `CGWindowListCopyWindowInfo` 读回。
+- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|gain 包名 0.5|band 5 6|preset 平直|limiter on|panel show|mute output on|mute input on|mute 包名 on|brightness 显示器名 0.8>` 不经界面驱动正在运行的混音器和面板，面板尺寸可配合 `CGWindowListCopyWindowInfo` 读回。
 - **音频回归。** 改 `Sources/AudioDSP` 后跑 `scripts/dsp-check.sh`。改混音引擎或 `MixerStore` 后跑 `scripts/mixer-check.sh`，它会放约 20 秒小音量测试音，结束时恢复混音开关。
 
 ## 已踩过的坑
@@ -43,5 +44,6 @@
 - 混音引擎空闲时必须回到待命。运转中的引擎会让 coreaudiod 持有 `PreventUserIdleSystemSleep`，用 `pmset -g assertions` 确认。
 - 音频进程对象的 `IsRunningOutput` 不发属性变更通知，由 `MixerStore` 的每秒心跳读取。
 - 私有聚合设备对创建它的进程自己可见，列输出设备时按 `MixerEngine.deviceUIDPrefix` 排除。私有 Tap 对其他进程不可见，外部读 `kAudioHardwarePropertyTapList` 得到 0。
+- 命令行工具链没有 SwiftUI 宏插件，`@State` 编译失败。视图局部状态用 `@StateObject`、`@GestureState` 或 `@AppStorage`。
 - zsh 里 `log` 是内建命令，查系统日志写 `/usr/bin/log`。
 - SF Symbols 的可变值图标放在 `clipShape` 内部时离屏渲染不出来，要放在裁剪之外的 `overlay` 里。

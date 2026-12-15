@@ -1,26 +1,23 @@
 import SwiftUI
 
 struct DisplaySection: View {
-    let displays: [ExternalDisplay]
+    let displays: [Display]
     let setBrightness: (CGDirectDisplayID, Double) -> Void
 
     var body: some View {
         if !displays.isEmpty {
             Card {
-                VStack(alignment: .leading, spacing: 16) {
                 ForEach(displays) { display in
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "display").frame(width: 20)
-                            Text(display.name).font(.headline)
-                            Spacer()
-                            if display.control == .gamma {
-                                Text("软件调光").font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
+                    HStack(spacing: 8) {
+                        Image(systemName: display.control == .builtIn ? "laptopcomputer" : "display")
+                            .font(.trimSymbol)
+                            .foregroundStyle(display.control == .gamma ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                            .frame(width: 20)
                         LevelSlider(value: display.brightness, symbol: "sun.max.fill") { setBrightness(display.id, $0) }
                     }
-                }
+                    .help(display.control == .gamma ? display.name + "，软件调光" : display.name)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(display.name + "亮度")
                 }
             }
         }

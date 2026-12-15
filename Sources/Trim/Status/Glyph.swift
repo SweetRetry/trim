@@ -12,6 +12,30 @@ enum Glyph {
         return image
     }
 
+    static func menuBarImage(_ status: Status, throughput: Throughput?, size: CGFloat = 19) -> NSImage {
+        guard let throughput else { return image(status, size: size) }
+        let lines = [Throughput.label(throughput.up) + "↑", Throughput.label(throughput.down) + "↓"]
+        let font = NSFont.monospacedDigitSystemFont(ofSize: size * 0.47, weight: .medium)
+        let columnWidth = ["888K/s↑", "888M/s↑"].map { NSAttributedString(string: $0, attributes: [.font: font]).size().width }.max()!.rounded(.up)
+        let gap = size * 0.3
+        let image = NSImage(size: NSSize(width: size + gap + columnWidth, height: size), flipped: false) { _ in
+            let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            let fg: NSColor = dark ? .white : .black
+            draw(status, foreground: fg, scale: size / 20)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.alignment = .right
+            let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph]
+            let lineHeight = size / 2
+            for (row, line) in lines.enumerated() {
+                let box = NSRect(x: size + gap, y: size - lineHeight * CGFloat(row + 1) - 0.5, width: columnWidth, height: lineHeight + 1)
+                NSAttributedString(string: line, attributes: attributes).draw(with: box, options: .usesLineFragmentOrigin)
+            }
+            return true
+        }
+        image.accessibilityDescription = status.accessibilityLabel + "，下行 " + lines[1].dropLast() + "，上行 " + lines[0].dropLast()
+        return image
+    }
+
     static func draw(_ status: Status, foreground fg: NSColor, scale: CGFloat) {
         let dim = fg.withAlphaComponent(0.3)
         let onAdapter = status.power?.onAdapter ?? false

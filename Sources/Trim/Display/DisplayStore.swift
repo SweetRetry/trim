@@ -35,7 +35,7 @@ private final class HardwareLink {
 }
 
 final class DisplayStore: ObservableObject {
-    @Published private(set) var displays: [ExternalDisplay] = []
+    @Published private(set) var displays: [Display] = []
 
     private var links: [CGDirectDisplayID: HardwareLink] = [:]
     private var connecting: Set<CGDirectDisplayID> = []
@@ -56,9 +56,13 @@ final class DisplayStore: ObservableObject {
         var ids = [CGDirectDisplayID](repeating: 0, count: 16)
         var count: UInt32 = 0
         CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count)
-        let external = ids.prefix(Int(count)).filter { CGDisplayIsBuiltin($0) == 0 }
+        let online = ids.prefix(Int(count))
+        let external = online.filter { CGDisplayIsBuiltin($0) == 0 }
 
-        displays.removeAll { !external.contains($0.id) }
+        displays.removeAll { !online.contains($0.id) }
+        for id in online where CGDisplayIsBuiltin(id) != 0 && !displays.contains(where: { $0.id == id }) {
+            addBuiltIn(id)
+        }
         links = links.filter { external.contains($0.key) }
         calibration = calibration.filter { external.contains($0.key) }
         for id in external where links[id] == nil && !connecting.contains(id) {
@@ -71,6 +75,7 @@ final class DisplayStore: ObservableObject {
         guard let index = displays.firstIndex(where: { $0.id == id }) else { return }
         displays[index].brightness = level
         switch displays[index].control {
+        case .builtIn: BuiltInBrightness.write(id, level)
         case .hardware: links[id]?.write(DDCBrightness, level)
         case .gamma: applyGamma(id, level)
         }
@@ -104,15 +109,30 @@ final class DisplayStore: ObservableObject {
         return level
     }
 
-    func display(at point: NSPoint) -> ExternalDisplay? {
+    func display(at point: NSPoint) -> Display? {
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) else { return nil }
         return displays.first { $0.id == screen.displayID }
     }
 
+    private func addBuiltIn(_ id: CGDirectDisplayID) {
+        guard let level = BuiltInBrightness.read(id) else { return }
+        displays.insert(Display(id: id, name: "内建显示器", control: .builtIn, brightness: level, volume: nil), at: 0)
+        BuiltInBrightness.observe(id) { [weak self] in self?.builtInDidChange(id) }
+    }
+
+    private func builtInDidChange(_ id: CGDirectDisplayID) {
+        guard let index = displays.firstIndex(where: { $0.id == id }), let level = BuiltInBrightness.read(id) else { return }
+        displays[index].brightness = level
+    }
+
+    private static func name(of id: CGDirectDisplayID) -> String? {
+        NSScreen.screens.first { $0.displayID == id }?.localizedName
+    }
+
     private func connect(_ id: CGDirectDisplayID) {
         connecting.insert(id)
-        let name = NSScreen.screens.first { $0.displayID == id }?.localizedName ?? "外接显示器"
-        let softwareDimmed = ExternalDisplay(id: id, name: name, control: .gamma, brightness: 1, volume: nil)
+        let name = Self.name(of: id) ?? "外接显示器"
+        let softwareDimmed = Display(id: id, name: name, control: .gamma, brightness: 1, volume: nil)
 
         Thread.detachNewThread {
             let link = DDCServiceCreate(CGDisplayVendorNumber(id), CGDisplayModelNumber(id), CGDisplaySerialNumber(id)).map(HardwareLink.init(service:))
@@ -120,7 +140,7 @@ final class DisplayStore: ObservableObject {
             let volume = brightness == nil ? nil : link?.read(DDCVolume)
             DispatchQueue.main.async {
                 guard let link, let brightness else { return self.finishConnecting(softwareDimmed, link: nil) }
-                self.finishConnecting(ExternalDisplay(id: id, name: name, control: .hardware, brightness: brightness, volume: volume), link: link)
+                self.finishConnecting(Display(id: id, name: name, control: .hardware, brightness: brightness, volume: volume), link: link)
             }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.hardwareTimeout) {
@@ -128,7 +148,7 @@ final class DisplayStore: ObservableObject {
         }
     }
 
-    private func finishConnecting(_ display: ExternalDisplay, link: HardwareLink?) {
+    private func finishConnecting(_ display: Display, link: HardwareLink?) {
         guard connecting.remove(display.id) != nil, CGDisplayIsOnline(display.id) != 0 else { return }
         guard let index = displays.firstIndex(where: { $0.id == display.id }) else {
             links[display.id] = link

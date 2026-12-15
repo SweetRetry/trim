@@ -15,7 +15,7 @@ struct HUDView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: symbol, variableValue: level)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.trimHUDSymbol)
                 .frame(width: 22)
             if let level {
                 GeometryReader { proxy in
@@ -26,7 +26,7 @@ struct HUDView: View {
                 }
                 .frame(width: 150, height: 6)
             } else {
-                Text(message).font(.callout.weight(.medium))
+                Text(message).font(.trimTitle)
             }
         }
         .padding(.horizontal, 16)

@@ -13,6 +13,8 @@ enum Snapshot {
         ("省电", Status(power: Power(level: 38, source: .battery, lowPowerMode: true), wifi: .connected(bars: 2, ssid: nil))),
     ]
 
+    private static let sampleRates = [0, 820, 35_000, 512_000, 1_843_200, 12_500_000, 125_000_000].map { Throughput(down: Double($0), up: Double($0) / 7) }
+
     static func writeGlyphs(to path: String, live: Status) {
         let all = glyphStates + [("本机实时", live)]
         let cell: CGFloat = 96, band: CGFloat = 150
@@ -24,7 +26,8 @@ enum Snapshot {
                 NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
                     for (index, (name, status)) in all.enumerated() {
                         let x = CGFloat(index) * cell
-                        Glyph.image(status, size: 19).draw(in: NSRect(x: x + (cell - 19) / 2, y: y + 112, width: 19, height: 19))
+                        let bar = Glyph.menuBarImage(status, throughput: sampleRates[index % sampleRates.count])
+                        bar.draw(in: NSRect(x: x + (cell - bar.size.width) / 2, y: y + 112, width: bar.size.width, height: bar.size.height))
                         Glyph.image(status, size: 64).draw(in: NSRect(x: x + (cell - 64) / 2, y: y + 36, width: 64, height: 64))
                         label(name, dark: dark, centeredAt: x + cell / 2, y: y + 12)
                     }
@@ -36,33 +39,37 @@ enum Snapshot {
 
     static func writePanels(to path: String) {
         let speaker = OutputDevice(id: 1, uid: "speaker", name: "MacBook Pro扬声器", kind: .speaker, volume: 0.4)
-        let airpods = OutputDevice(id: 2, uid: "airpods", name: "AirPods Pro", kind: .headphones, volume: 0.55)
+        let airpods = OutputDevice(id: 2, uid: "airpods", name: "AirPods Pro", kind: .headphones, volume: 0.55, battery: HeadphoneBattery(left: 80, right: 75, caseLevel: 40))
         let monitorAudio = OutputDevice(id: 3, uid: "monitor", name: "Mi Monitor", kind: .display, volume: nil)
         let devices = [speaker, airpods, monitorAudio]
-        let monitor = ExternalDisplay(id: 5, name: "Mi Monitor", control: .hardware, brightness: 0.7, volume: 0.45)
+        let laptop = Display(id: 1, name: "内建显示器", control: .builtIn, brightness: 0.8, volume: nil)
+        let monitor = Display(id: 5, name: "Mi Monitor", control: .hardware, brightness: 0.7, volume: 0.45)
+        let microphones = [InputDevice(id: 11, uid: "mic", name: "MacBook Pro麦克风", isMuted: false), InputDevice(id: 12, uid: "airpods-mic", name: "AirPods Pro", isMuted: true)]
+        let live = InputState(devices: microphones, currentID: 11)
+        let muted = InputState(devices: microphones, currentID: 12)
+        let busy = Throughput(down: 1_843_200, up: 35_840)
         let battery = Status(power: Power(level: 72, source: .battery, lowPowerMode: false, minutesRemaining: 312), wifi: .connected(bars: 3, ssid: "Home"))
         let charging = Status(power: Power(level: 45, source: .adapter(charging: true), lowPowerMode: false, minutesRemaining: 48), wifi: .connected(bars: 2, ssid: nil))
 
+        let mixerBusy = MixerState(phase: .running, apps: busyApps(), bands: [3, 2, 0, -1, 0, 2, 4, 3, 1, -2], limiter: true)
         let scenes: [(String, AnyView)] = [
-            ("扬声器，无上限，没有应用发声", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), mixer: MixerState(phase: .running), displays: [monitor], status: battery, canReadNetworkName: true))),
-            ("耳机，上限 65%，已超时，混音开启", AnyView(PanelContent(
-                output: OutputState(devices: devices, currentID: 2, caps: ["airpods": 0.65], exposure: Exposure(day: Exposure.today(), loudSeconds: 75 * 60)),
-                mixer: MixerState(phase: .running, apps: [
-                    AudioApp(id: "music", name: "音乐", pid: 0, isPlaying: true, gain: 1),
-                    AudioApp(id: "browser", name: "浏览器", pid: 0, gain: 0.35),
-                ], bands: Equalizer.presets[1].bands, limiter: true),
-                displays: [monitor], status: charging))),
-            ("显示器发声，另一台软件调光，待授权", AnyView(PanelContent(
+            ("主页，扬声器", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), input: live, mixer: MixerState(phase: .running), displays: [laptop, monitor], status: battery, throughput: busy, canReadNetworkName: true))),
+            ("主页，耳机超时，麦克风静音，待授权", AnyView(PanelContent(
+                output: OutputState(devices: devices, currentID: 2, caps: ["airpods": 0.6], exposure: Exposure(day: Exposure.today(), loudSeconds: 75 * 60)),
+                input: muted, mixer: mixerBusy,
+                displays: [laptop, monitor, Display(id: 6, name: "Studio", control: .gamma, brightness: 0.35, volume: nil)],
+                status: Status(power: Power(level: 18, source: .battery, lowPowerMode: true, minutesRemaining: 95), wifi: .connected(bars: 2, ssid: "Home")),
+                throughput: Throughput(down: 300, up: 120), canReadNetworkName: true, mediaKeys: .needsPermission))),
+            ("声音页", AnyView(PanelContent(
+                output: OutputState(devices: devices, currentID: 2, caps: ["airpods": 0.6, "speaker": 0.5]), input: muted,
+                displays: [laptop, monitor], status: battery, page: .sound))),
+            ("应用音量与均衡页", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), mixer: mixerBusy, displays: [laptop, monitor], status: battery, page: .mixer))),
+            ("设置页", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery,
+                                         opensAtLogin: true, mediaKeys: .needsPermission, page: .settings))),
+            ("显示器发声，混音失败，Wi‑Fi 关", AnyView(PanelContent(
                 output: OutputState(devices: devices, currentID: 3),
                 mixer: MixerState(phase: .failed("接管系统音频失败，错误码 -1")),
-                displays: [monitor, ExternalDisplay(id: 6, name: "Studio", control: .gamma, brightness: 0.35, volume: nil)],
-                status: Status(power: nil, wifi: .off), mediaKeys: .needsPermission))),
-            ("满载", AnyView(PanelContent(
-                output: OutputState(devices: devices, currentID: 2, caps: ["airpods": 0.65], exposure: Exposure(day: Exposure.today(), loudSeconds: 75 * 60)),
-                mixer: MixerState(phase: .running, apps: busyApps(), bands: [3, 2, 0, -1, 0, 2, 4, 3, 1, -2], limiter: true),
-                displays: [monitor, ExternalDisplay(id: 6, name: "LG UltraFine", control: .hardware, brightness: 0.5, volume: 0.3)],
-                status: Status(power: Power(level: 18, source: .battery, lowPowerMode: true, minutesRemaining: 95), wifi: .connected(bars: 2, ssid: "Home")),
-                canReadNetworkName: true, mediaKeys: .needsPermission))),
+                displays: [laptop, monitor], status: Status(power: charging.power, wifi: .off)))),
             ("HUD", AnyView(VStack(spacing: 4) {
                 HUDView(symbol: "sun.max.fill", level: 0.6, message: "")
                 HUDView(symbol: "speaker.wave.3.fill", level: 0.25, message: "")
@@ -72,10 +79,7 @@ enum Snapshot {
 
         _ = NSApplication.shared
         let rendered = [true, false].map { dark in
-            scenes.map { name, view in
-                UserDefaults.standard.register(defaults: [MixerSection.expandedKey: name == "满载"])
-                return render(view, dark: dark)
-            }
+            scenes.map { _, view in render(view, dark: dark) }
         }
         let gutter: CGFloat = 24, caption: CGFloat = 28
         let widths = rendered[0].map(\.size.width)
