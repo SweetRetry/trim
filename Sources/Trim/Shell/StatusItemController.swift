@@ -43,6 +43,7 @@ final class StatusItemController: NSObject {
     private let hosting = PanelHostingView(rootView: AnyView(EmptyView()))
     private let chrome = Chrome()
     private let status: StatusStore
+    private let awake: AwakeStore
     private let didShow: () -> Void
     private let didHide: () -> Void
     private var subscription: AnyCancellable?
@@ -56,8 +57,9 @@ final class StatusItemController: NSObject {
     private static let screenMargin: CGFloat = 8
     private static let arrivalDrop: CGFloat = 6
 
-    init(status: StatusStore, panel content: some View, didShow: @escaping () -> Void, didHide: @escaping () -> Void) {
+    init(status: StatusStore, awake: AwakeStore, panel content: some View, didShow: @escaping () -> Void, didHide: @escaping () -> Void) {
         self.status = status
+        self.awake = awake
         self.didShow = didShow
         self.didHide = didHide
         super.init()
@@ -78,15 +80,15 @@ final class StatusItemController: NSObject {
         button.target = self
         button.action = #selector(toggle)
         button.imagePosition = .imageOnly
-        subscription = status.$status.combineLatest(status.$throughput).removeDuplicates { $0 == $1 }.sink { [weak self] in self?.render($0, $1) }
+        subscription = status.$status.combineLatest(status.$throughput, awake.$state.map(\.isOn)).removeDuplicates { $0 == $1 }.sink { [weak self] in self?.render($0, $1, $2) }
         appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             guard let self else { return }
-            self.render(self.status.status, self.status.throughput)
+            self.render(self.status.status, self.status.throughput, self.awake.state.isOn)
         }
     }
 
-    private func render(_ status: Status, _ throughput: Throughput?) {
-        let image = Glyph.menuBarImage(status, throughput: throughput)
+    private func render(_ status: Status, _ throughput: Throughput?, _ awake: Bool) {
+        let image = Glyph.menuBarImage(status, throughput: throughput, awake: awake)
         item.button?.image = image
         item.button?.setAccessibilityLabel(image.accessibilityDescription)
     }

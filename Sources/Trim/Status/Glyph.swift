@@ -2,18 +2,18 @@ import AppKit
 
 /// Battery ring around a Wi‑Fi fan, drawn in a 20 × 20 unit space (y up).
 enum Glyph {
-    static func image(_ status: Status, size: CGFloat = 19) -> NSImage {
+    static func image(_ status: Status, awake: Bool = false, size: CGFloat = 19) -> NSImage {
         let image = NSImage(size: NSSize(width: size, height: size), flipped: false) { _ in
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-            draw(status, foreground: dark ? .white : .black, scale: size / 20)
+            draw(status, awake: awake, foreground: dark ? .white : .black, scale: size / 20)
             return true
         }
-        image.accessibilityDescription = status.accessibilityLabel
+        image.accessibilityDescription = accessibilityLabel(status, awake: awake)
         return image
     }
 
-    static func menuBarImage(_ status: Status, throughput: Throughput?, size: CGFloat = 19) -> NSImage {
-        guard let throughput else { return image(status, size: size) }
+    static func menuBarImage(_ status: Status, throughput: Throughput?, awake: Bool = false, size: CGFloat = 19) -> NSImage {
+        guard let throughput else { return image(status, awake: awake, size: size) }
         let lines = [Throughput.label(throughput.up) + "↑", Throughput.label(throughput.down) + "↓"]
         let font = NSFont.monospacedDigitSystemFont(ofSize: size * 0.47, weight: .medium)
         let columnWidth = ["888K/s↑", "888M/s↑"].map { NSAttributedString(string: $0, attributes: [.font: font]).size().width }.max()!.rounded(.up)
@@ -21,7 +21,7 @@ enum Glyph {
         let image = NSImage(size: NSSize(width: size + gap + columnWidth, height: size), flipped: false) { _ in
             let dark = NSAppearance.currentDrawing().bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
             let fg: NSColor = dark ? .white : .black
-            draw(status, foreground: fg, scale: size / 20)
+            draw(status, awake: awake, foreground: fg, scale: size / 20)
             let paragraph = NSMutableParagraphStyle()
             paragraph.alignment = .right
             let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: fg, .paragraphStyle: paragraph]
@@ -32,30 +32,32 @@ enum Glyph {
             }
             return true
         }
-        image.accessibilityDescription = status.accessibilityLabel + "，下行 " + lines[1].dropLast() + "，上行 " + lines[0].dropLast()
+        image.accessibilityDescription = accessibilityLabel(status, awake: awake) + "，下行 " + lines[1].dropLast() + "，上行 " + lines[0].dropLast()
         return image
     }
 
-    static func draw(_ status: Status, foreground fg: NSColor, scale: CGFloat) {
+    private static func accessibilityLabel(_ status: Status, awake: Bool) -> String {
+        status.accessibilityLabel + (awake ? "，保持唤醒中" : "")
+    }
+
+    static func draw(_ status: Status, awake: Bool = false, foreground fg: NSColor, scale: CGFloat) {
         let dim = fg.withAlphaComponent(0.3)
-        let onAdapter = status.power?.onAdapter ?? false
+        let badges = [status.power?.onAdapter == true ? Badge.bolt : nil, awake ? Badge.awake : nil].compactMap { $0 }
 
         NSGraphicsContext.saveGraphicsState()
         let transform = NSAffineTransform()
         transform.scale(by: scale)
         transform.concat()
-        if onAdapter { badgeCutout.addClip() }
+        if !badges.isEmpty { cutout(badges).addClip() }
         if let power = status.power { ring(power, fg: fg, dim: dim) }
         fan(status.wifi, fg: fg, dim: dim)
         NSGraphicsContext.restoreGraphicsState()
 
-        if onAdapter {
-            NSGraphicsContext.saveGraphicsState()
-            transform.concat()
-            fg.setFill()
-            bolt.fill()
-            NSGraphicsContext.restoreGraphicsState()
-        }
+        NSGraphicsContext.saveGraphicsState()
+        transform.concat()
+        fg.setFill()
+        badges.forEach { $0.shape.fill() }
+        NSGraphicsContext.restoreGraphicsState()
     }
 
     private static let center = NSPoint(x: 10, y: 10)
@@ -113,11 +115,30 @@ enum Glyph {
         }
     }
 
-    private static var badgeCutout: NSBezierPath {
+    private static func cutout(_ badges: [Badge]) -> NSBezierPath {
         let path = NSBezierPath(rect: NSRect(x: -2, y: -2, width: 24, height: 24))
-        path.appendOval(in: NSRect(x: 16.6 - 4.3, y: 3.4 - 4.3, width: 8.6, height: 8.6))
+        badges.forEach { path.appendOval(in: $0.clearance) }
         path.windingRule = .evenOdd
         return path
+    }
+
+    private enum Badge {
+        case bolt
+        case awake
+
+        var clearance: NSRect {
+            switch self {
+            case .bolt: NSRect(x: 16.6 - 4.3, y: 3.4 - 4.3, width: 8.6, height: 8.6)
+            case .awake: NSRect(x: 16.6 - 3.7, y: 16.6 - 3.7, width: 7.4, height: 7.4)
+            }
+        }
+
+        var shape: NSBezierPath {
+            switch self {
+            case .bolt: Glyph.bolt
+            case .awake: NSBezierPath(ovalIn: NSRect(x: 16.6 - 2.2, y: 16.6 - 2.2, width: 4.4, height: 4.4))
+            }
+        }
     }
 
     private static var bolt: NSBezierPath {

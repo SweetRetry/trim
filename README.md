@@ -13,6 +13,7 @@ Trim 是一个自用的 macOS 菜单栏工具。它把系统状态、网速、�
 - 电量画成外环，Wi‑Fi 信号画成环内扇形。接电时右下角加闪电，低电量变红，低电量模式变黄。
 - 图标右侧两行小字显示上下行网速，每秒刷新。
 - 面板里有 Wi‑Fi 开关、网络名称和剩余或充满时间。
+- 保持唤醒。可以只保持运行让屏幕照常熄灭，也可以连屏幕一起常亮。时长选 30 分钟到 4 小时或不限，到点自动结束。开启时菜单栏图标右上角多一个圆点。合上屏幕仍会休眠。
 
 **音频与听力保护**
 
@@ -29,7 +30,7 @@ Trim 是一个自用的 macOS 菜单栏工具。它把系统状态、网速、�
 - 外接屏经 DDC/CI 调节硬件亮度与音量，不支持 DDC 的屏幕自动改用软件调光。
 - 亮度键调节鼠标所在的外接屏。声音从外接屏输出时，音量键调节那台屏的音量。两者都会显示轻量提示，其他情况仍交给系统。
 
-面板主页只放高频控件。切换设备与音量上限、应用音量与均衡、设置各是一个二级页。
+面板主页只放高频控件。切换设备与音量上限、应用音量与均衡、保持唤醒、设置各是一个二级页。
 
 ## 平台
 
@@ -78,7 +79,9 @@ $Trim --state                      # 打印正在运行的 Trim 各模块的真�
 $Trim --snapshot out.png           # 菜单栏图标全状态图
 $Trim --snapshot-panel out.png     # 面板各页面离屏渲染图
 $Trim --do panel show              # 不经界面驱动正在运行的 Trim
-$Trim --do page sound              # main、sound、mixer、settings
+$Trim --do page sound              # main、sound、mixer、awake、settings
+$Trim --do awake display 60        # system 或 display，分钟数可省，0 为不限
+$Trim --do awake off
 $Trim --do brightness "Mi Monitor" 0.8
 $Trim --do mute input on
 ```

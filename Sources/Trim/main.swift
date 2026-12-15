@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let mixer = MixerStore()
     private let displays = DisplayStore()
     private let mediaKeys = MediaKeys()
+    private let awake = AwakeStore()
     private let navigation = PanelNavigation()
     private let hud = HUD()
     private var controller: StatusItemController?
@@ -25,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Remote.listen { [unowned self] in self.run($0) }
         controller = StatusItemController(
             status: status,
-            panel: PanelView(status: status, output: output, input: input, mixer: mixer, displays: displays, mediaKeys: mediaKeys, navigation: navigation),
+            awake: awake,
+            panel: PanelView(status: status, output: output, input: input, mixer: mixer, displays: displays, mediaKeys: mediaKeys, awake: awake, navigation: navigation),
             didShow: { [unowned self] in
                 status.refresh()
                 output.refreshBatteries()
@@ -64,6 +66,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case ("panel", let state?, _): controller?.setShown(state == "show")
         case ("page", let name?, _): withAnimation(Motion.page) { navigation.page = PanelPage(rawValue: name) ?? .main }
         case ("brightness", let name?, let value?): displays.displays.first { $0.name == name }.map { displays.setBrightness($0.id, Double(value) ?? 1) }
+        case ("awake", "off", _): awake.setOn(false)
+        case ("awake", let mode?, let minutes):
+            guard let mode = AwakeMode(rawValue: mode) else { break }
+            awake.setMode(mode)
+            if let duration = minutes.flatMap(Int.init).flatMap(AwakeDuration.init) { awake.setDuration(duration) }
+            awake.setOn(true)
         case ("mute", "output", let state?): output.setMuted(state == "on")
         case ("mute", "input", let state?): input.setMuted(state == "on")
         case ("mute", let app?, let state?): mixer.setMuted(app, state == "on")
@@ -84,7 +92,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let screens = displays.displays.map { display in
             "display \(display.name) control=\(display.control) brightness=\(display.brightness) volume=\(display.volume.map { String($0) } ?? "none")"
         }
-        return (outputs + inputs + screens + [network, "wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : "")\($0.isMuted ? "(muted)" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
+        return (outputs + inputs + screens + [network, "wifi \(status.status.wifi) canReadNetworkName=\(status.canReadNetworkName)", "mediaKeys \(mediaKeys.state)", "awake mode=\(awake.state.mode) duration=\(awake.state.duration.rawValue)m activity=\(awake.state.activity)", "exposure \(output.state.exposure.loudSeconds)s", "mixer \(mixer.state.phase) apps=\(mixer.state.visibleApps.map { "\($0.name)\($0.isPlaying ? "▶" : "")\($0.isMuted ? "(muted)" : ""):\($0.gain)" }) \(mixer.meters)"]).joined(separator: "\n") + "\n"
     }
 
     private func screen(_ id: CGDirectDisplayID) -> NSScreen? {

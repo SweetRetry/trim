@@ -16,7 +16,11 @@ enum Snapshot {
     private static let sampleRates = [0, 820, 35_000, 512_000, 1_843_200, 12_500_000, 125_000_000].map { Throughput(down: Double($0), up: Double($0) / 7) }
 
     static func writeGlyphs(to path: String, live: Status) {
-        let all = glyphStates + [("本机实时", live)]
+        let all = glyphStates.map { ($0, $1, false) } + [
+            ("保持唤醒", glyphStates[0].1, true),
+            ("唤醒且充电", glyphStates[2].1, true),
+            ("本机实时", live, false),
+        ]
         let cell: CGFloat = 96, band: CGFloat = 150
         let image = canvas(NSSize(width: cell * CGFloat(all.count), height: band * 2)) { size in
             for (row, dark) in [true, false].enumerated() {
@@ -24,11 +28,11 @@ enum Snapshot {
                 backdrop(dark).setFill()
                 NSRect(x: 0, y: y, width: size.width, height: band).fill()
                 NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
-                    for (index, (name, status)) in all.enumerated() {
+                    for (index, (name, status, awake)) in all.enumerated() {
                         let x = CGFloat(index) * cell
-                        let bar = Glyph.menuBarImage(status, throughput: sampleRates[index % sampleRates.count])
+                        let bar = Glyph.menuBarImage(status, throughput: sampleRates[index % sampleRates.count], awake: awake)
                         bar.draw(in: NSRect(x: x + (cell - bar.size.width) / 2, y: y + 112, width: bar.size.width, height: bar.size.height))
-                        Glyph.image(status, size: 64).draw(in: NSRect(x: x + (cell - 64) / 2, y: y + 36, width: 64, height: 64))
+                        Glyph.image(status, awake: awake, size: 64).draw(in: NSRect(x: x + (cell - 64) / 2, y: y + 36, width: 64, height: 64))
                         label(name, dark: dark, centeredAt: x + cell / 2, y: y + 12)
                     }
                 }
@@ -64,6 +68,11 @@ enum Snapshot {
                 output: OutputState(devices: devices, currentID: 2, caps: ["airpods": 0.6, "speaker": 0.5]), input: muted,
                 displays: [laptop, monitor], status: battery, page: .sound))),
             ("应用音量与均衡页", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), mixer: mixerBusy, displays: [laptop, monitor], status: battery, page: .mixer))),
+            ("主页，保持唤醒", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), input: live, mixer: MixerState(phase: .running), displays: [laptop, monitor], status: battery, throughput: busy, canReadNetworkName: true,
+                                              awake: AwakeState(mode: .display, duration: .twoHours, activity: .until(Date().addingTimeInterval(7200)))))),
+            ("保持唤醒页，关闭", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery, page: .awake))),
+            ("保持唤醒页，不限时", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery,
+                                               awake: AwakeState(mode: .system, duration: .unlimited, activity: .untilStopped), page: .awake))),
             ("设置页", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery,
                                          opensAtLogin: true, mediaKeys: .needsPermission, page: .settings))),
             ("显示器发声，混音失败，Wi‑Fi 关", AnyView(PanelContent(

@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum PanelPage: String { case main, sound, mixer, settings }
+enum PanelPage: String { case main, sound, mixer, awake, settings }
 
 final class PanelNavigation: ObservableObject {
     @Published var page = PanelPage.main
@@ -27,6 +27,9 @@ struct PanelActions {
     var setBand: (Int, Float) -> Void = { _, _ in }
     var applyPreset: (String) -> Void = { _ in }
     var setLimiter: (Bool) -> Void = { _ in }
+    var setAwake: (Bool) -> Void = { _ in }
+    var setAwakeMode: (AwakeMode) -> Void = { _ in }
+    var setAwakeDuration: (AwakeDuration) -> Void = { _ in }
 }
 
 struct PanelContent: View {
@@ -39,6 +42,7 @@ struct PanelContent: View {
     var canReadNetworkName = false
     var opensAtLogin = false
     var mediaKeys = MediaKeys.State.off
+    var awake = AwakeState()
     var page = PanelPage.main
     var actions = PanelActions()
 
@@ -53,6 +57,9 @@ struct PanelContent: View {
             case .mixer:
                 MixerPage(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setMuted: actions.setAppMuted, setBand: actions.setBand,
                           applyPreset: actions.applyPreset, setLimiter: actions.setLimiter) { actions.navigate(.main) }
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            case .awake:
+                AwakePage(state: awake, setOn: actions.setAwake, setMode: actions.setAwakeMode, setDuration: actions.setAwakeDuration) { actions.navigate(.main) }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             case .settings:
                 SettingsPage(opensAtLogin: opensAtLogin, mediaKeys: mediaKeys, setOpensAtLogin: actions.setOpensAtLogin, setMediaKeys: actions.setMediaKeys) { actions.navigate(.main) }
@@ -71,6 +78,7 @@ struct PanelContent: View {
                          toggleHardwareMute: { speakingDisplay.map { actions.toggleDisplayMute($0.id) } },
                          setInputMuted: actions.setInputMuted, openDevices: { actions.navigate(.sound) }, openMixer: { actions.navigate(.mixer) })
             DisplaySection(displays: displays, setBrightness: actions.setBrightness)
+            AwakeRow(state: awake, setOn: actions.setAwake) { actions.navigate(.awake) }
             if mediaKeys == .needsPermission {
                 HStack(spacing: 4) {
                     Text("媒体键控制外接显示器需要辅助功能权限").foregroundStyle(.secondary)
@@ -106,6 +114,7 @@ struct PanelView: View {
     @ObservedObject var mixer: MixerStore
     @ObservedObject var displays: DisplayStore
     @ObservedObject var mediaKeys: MediaKeys
+    @ObservedObject var awake: AwakeStore
     @ObservedObject var navigation: PanelNavigation
 
     var body: some View {
@@ -119,6 +128,7 @@ struct PanelView: View {
             canReadNetworkName: status.canReadNetworkName,
             opensAtLogin: status.opensAtLogin,
             mediaKeys: mediaKeys.state,
+            awake: awake.state,
             page: navigation.page,
             actions: PanelActions(
                 navigate: { page in withAnimation(Motion.page) { navigation.page = page } },
@@ -140,7 +150,10 @@ struct PanelView: View {
                 setAppGain: mixer.setGain,
                 setBand: mixer.setBand,
                 applyPreset: mixer.applyPreset,
-                setLimiter: mixer.setLimiter
+                setLimiter: mixer.setLimiter,
+                setAwake: awake.setOn,
+                setAwakeMode: awake.setMode,
+                setAwakeDuration: awake.setDuration
             )
         )
     }
