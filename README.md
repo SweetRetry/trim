@@ -1,0 +1,91 @@
+# Trim
+
+Trim 是一个自用的 macOS 菜单栏工具。它把系统状态、网速、音频与听力保护、显示器控制合进一个菜单栏图标，用来替代 FineTune、MonitorControl 和单独的网速监控软件。
+
+![菜单栏图标在各种状态下的样子，含右侧两行网速](docs/images/menu-bar.png)
+
+![面板主页与二级页](docs/images/panels.png)
+
+## 功能
+
+**系统状态与网速**
+
+- 电量画成外环，Wi‑Fi 信号画成环内扇形。接电时右下角加闪电，低电量变红，低电量模式变黄。
+- 图标右侧两行小字显示上下行网速，每秒刷新。
+- 面板里有 Wi‑Fi 开关、网络名称和剩余或充满时间。
+
+**音频与听力保护**
+
+- 切换输出和输入设备，一键静音麦克风。
+- 按设备设定最大音量，误触音量键或切换设备时不会突然拉满。
+- 当前输出是蓝牙耳机时显示左右耳和充电盒电量。
+- 按应用调节音量，10 段均衡和 5 个预设。
+- 突发响度保护会压低广告、切视频或会议接入时的突然巨响。
+- 估算耳机高音量收听时长，超过 60 分钟给出提示。这是估算值，不是分贝计。
+
+**显示器**
+
+- 内建屏亮度。
+- 外接屏经 DDC/CI 调节硬件亮度与音量，不支持 DDC 的屏幕自动改用软件调光。
+- 亮度键调节鼠标所在的外接屏。声音从外接屏输出时，音量键调节那台屏的音量。两者都会显示轻量提示，其他情况仍交给系统。
+
+面板主页只放高频控件。切换设备与音量上限、应用音量与均衡、设置各是一个二级页。
+
+## 平台
+
+只支持 Apple Silicon 和 macOS 26 及以上。Intel Mac、旧系统和老旧外设不在范围内。
+
+Trim 调用了几个系统私有 API，分别用于 DDC 通讯、内建屏亮度和耳机电量，所以不会上架 App Store。
+
+## 构建与安装
+
+需要 Xcode 命令行工具，Swift 6.2 或更新。
+
+```sh
+scripts/build.sh --install
+```
+
+这条命令会构建、签名，装到 `/Applications/Trim.app` 并启动。首次运行时，它会在 `~/Library/Keychains/trim-signing.keychain-db` 建一个本地签名证书。证书密码保存在 `~/.config/trim/signing-password`。固定签名让系统授权在重新构建后依然有效。
+
+不带 `--install` 时只构建到 `build/Trim.app`。
+
+## 权限
+
+每项权限都在第一次用到时才申请。
+
+| 权限 | 用途 | 申请时机 |
+| --- | --- | --- |
+| 系统音频录制 | 按应用调节音量、均衡与突发响度保护 | 打开“应用音量与均衡”时 |
+| 辅助功能 | 接管亮度键和音量键 | 打开“媒体键控制外接显示器”时 |
+| 定位 | 读取 Wi‑Fi 网络名称 | 点“显示网络名称”时 |
+| 蓝牙 | 读取耳机电量 | 首次读取蓝牙耳机电量时，由系统决定是否询问 |
+
+音频只在本机实时处理，不录制也不上传。
+
+## 诊断
+
+```sh
+Trim=/Applications/Trim.app/Contents/MacOS/Trim
+$Trim --state                      # 打印正在运行的 Trim 各模块的真实状态
+$Trim --snapshot out.png           # 菜单栏图标全状态图
+$Trim --snapshot-panel out.png     # 面板各页面离屏渲染图
+$Trim --do panel show              # 不经界面驱动正在运行的 Trim
+$Trim --do page sound              # main、sound、mixer、settings
+$Trim --do brightness "Mi Monitor" 0.8
+$Trim --do mute input on
+```
+
+`--do` 还支持 `mixer on`、`gain 包名 0.5`、`band 5 6`、`preset 平直`、`limiter on`、`mute output on` 和 `mute 包名 on`。
+
+改了音频处理内核后跑 `scripts/dsp-check.sh`。改了混音引擎后跑 `scripts/mixer-check.sh`，它会以小音量播放约 20 秒测试音。
+
+## 开发
+
+- [`docs/mlp.md`](docs/mlp.md) 记录范围、模块定义、阶段计划、实测数据和待定决策。
+- [`AGENTS.md`](AGENTS.md) 记录架构约定、代码规范和踩过的坑。
+
+只用 SwiftPM、命令行工具和系统框架，没有第三方依赖。
+
+## 许可证
+
+待定。
