@@ -8,6 +8,7 @@ struct MixerPage: View {
     let setBand: (Int, Float) -> Void
     let applyPreset: (String) -> Void
     let setLimiter: (Bool) -> Void
+    let quitRival: () -> Void
     let back: () -> Void
 
     var body: some View {
@@ -23,6 +24,14 @@ struct MixerPage: View {
                 Card { Text("开启后可按应用调节音量，并使用均衡与突发响度保护。").font(.trimDetail).foregroundStyle(.secondary) }
             case .starting:
                 Card { Text("正在启动").font(.trimDetail).foregroundStyle(.secondary) }
+            case .yielding(let rival):
+                Card {
+                    Text("\(rival.name) 也在调节声音，同时处理会重叠。Trim 已暂停混音，退出 \(rival.name) 后自动恢复。")
+                        .font(.trimDetail)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    ChipButton(title: "退出 \(rival.name)", isOn: true, action: quitRival)
+                }
             case .failed(let message):
                 Card { Text(message).font(.trimDetail).foregroundStyle(.orange) }
             case .running:

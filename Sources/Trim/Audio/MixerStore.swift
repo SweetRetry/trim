@@ -31,7 +31,20 @@ enum Equalizer {
 }
 
 struct MixerState: Equatable {
-    enum Phase: Equatable { case off, starting, running, failed(String) }
+    struct Rival: Equatable {
+        let name: String
+        let pid: pid_t
+    }
+
+    enum Phase: Equatable {
+        case off, starting, running
+        case yielding(to: Rival)
+        case failed(String)
+
+        var rival: Rival? {
+            if case .yielding(let rival) = self { rival } else { nil }
+        }
+    }
 
     var phase = Phase.off
     var apps: [AudioApp] = []
@@ -60,6 +73,7 @@ final class MixerStore: ObservableObject {
 
     private enum Client {
         case own, background
+        case accessory(MixerState.Rival)
         case app(id: String, name: String, pid: pid_t)
     }
 
@@ -149,6 +163,10 @@ final class MixerStore: ObservableObject {
         refreshApps()
     }
 
+    func quitRival() {
+        state.phase.rival.flatMap { NSRunningApplication(processIdentifier: $0.pid) }?.terminate()
+    }
+
     private func stop() {
         release()
         state.phase = .off
@@ -167,16 +185,18 @@ final class MixerStore: ObservableObject {
     }
 
     private func refreshApps() {
-        guard state.phase == .starting || state.phase == .running else { return }
+        guard state.phase == .starting || state.phase == .running || state.phase.rival != nil else { return }
         let objects = Hardware.list(Hardware.system, kAudioHardwarePropertyProcessObjectList, of: AudioObjectID.self)
         clients = clients.filter { objects.contains($0.key) }
 
         var apps: [String: AudioApp] = [:]
         var isAnythingPlaying = false
+        var rival: MixerState.Rival?
         for object in objects.sorted() {
             let client = clients[object] ?? Self.identify(object)
             clients[object] = client
             if case .own = client { continue }
+            if case .accessory(let accessory) = client, accessory == state.phase.rival || Self.isReplayingTap(object) { rival = accessory }
             let isPlaying = Hardware.read(object, kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1
             isAnythingPlaying = isAnythingPlaying || isPlaying
             guard case .app(let id, let name, let pid) = client else { continue }
@@ -188,16 +208,33 @@ final class MixerStore: ObservableObject {
         let sorted = apps.values.sorted { $0.name.localizedCompare($1.name) == .orderedAscending }
         if sorted != state.apps { state.apps = sorted }
         self.isAnythingPlaying = isAnythingPlaying
+        if let rival { return yield(to: rival) }
+        if state.phase.rival != nil {
+            vitals = Vitals()
+            state.phase = .starting
+        }
         rebuild()
+    }
+
+    private func yield(to rival: MixerState.Rival) {
+        guard state.phase.rival != rival else { return }
+        state.phase = .yielding(to: rival)
+        tapped = []
+        control.async { self.engine = nil }
+    }
+
+    private static func isReplayingTap(_ object: AudioObjectID) -> Bool {
+        Hardware.read(object, kAudioProcessPropertyIsRunningInput, as: UInt32.self) == 1
+            && Hardware.read(object, kAudioProcessPropertyIsRunningOutput, as: UInt32.self) == 1
+            && Hardware.list(object, kAudioProcessPropertyDevices, Hardware.input, of: AudioObjectID.self).isEmpty
     }
 
     private static func identify(_ object: AudioObjectID) -> Client {
         guard let pid = Hardware.read(object, kAudioProcessPropertyPID, as: pid_t.self) else { return .background }
         if pid == getpid() { return .own }
         let owner = responsiblePID(pid)
-        guard let app = NSRunningApplication(processIdentifier: owner > 0 ? owner : pid), app.activationPolicy == .regular,
-              let id = app.bundleIdentifier
-        else { return .background }
+        guard let app = NSRunningApplication(processIdentifier: owner > 0 ? owner : pid), let id = app.bundleIdentifier else { return .background }
+        guard app.activationPolicy == .regular else { return .accessory(MixerState.Rival(name: app.localizedName ?? id, pid: app.processIdentifier)) }
         return .app(id: id, name: app.localizedName ?? id, pid: app.processIdentifier)
     }
 
@@ -254,12 +291,15 @@ final class MixerStore: ObservableObject {
 
         control.async {
             if let engine = self.engine, engine.plan.sharesTopology(with: plan) { return engine.apply(gains: plan) }
-            self.engine = nil
             let phase: MixerState.Phase
             do {
-                self.engine = try MixerEngine(plan: plan, bands: bands, limiter: limiter)
+                let successor = try MixerEngine(plan: plan, bands: bands, limiter: limiter)
+                self.engine?.stop()
+                try successor.start()
+                self.engine = successor
                 phase = .running
             } catch {
+                self.engine = nil
                 phase = .failed((error as? MixerEngine.Failure)?.message ?? error.localizedDescription)
             }
             DispatchQueue.main.async {

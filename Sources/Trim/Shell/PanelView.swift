@@ -27,6 +27,7 @@ struct PanelActions {
     var setBand: (Int, Float) -> Void = { _, _ in }
     var applyPreset: (String) -> Void = { _ in }
     var setLimiter: (Bool) -> Void = { _ in }
+    var quitRival: () -> Void = {}
     var setAwake: (Bool) -> Void = { _ in }
     var setAwakeMode: (AwakeMode) -> Void = { _ in }
     var setAwakeDuration: (AwakeDuration) -> Void = { _ in }
@@ -56,7 +57,7 @@ struct PanelContent: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             case .mixer:
                 MixerPage(state: mixer, setEnabled: actions.setMixerEnabled, setGain: actions.setAppGain, setMuted: actions.setAppMuted, setBand: actions.setBand,
-                          applyPreset: actions.applyPreset, setLimiter: actions.setLimiter) { actions.navigate(.main) }
+                          applyPreset: actions.applyPreset, setLimiter: actions.setLimiter, quitRival: actions.quitRival) { actions.navigate(.main) }
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             case .awake:
                 AwakePage(state: awake, setOn: actions.setAwake, setMode: actions.setAwakeMode, setDuration: actions.setAwakeDuration) { actions.navigate(.main) }
@@ -151,6 +152,7 @@ struct PanelView: View {
                 setBand: mixer.setBand,
                 applyPreset: mixer.applyPreset,
                 setLimiter: mixer.setLimiter,
+                quitRival: mixer.quitRival,
                 setAwake: awake.setOn,
                 setAwakeMode: awake.setMode,
                 setAwakeDuration: awake.setDuration

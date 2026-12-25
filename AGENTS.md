@@ -33,7 +33,7 @@
 - **菜单栏表达。** 菜单栏里的项用图标表达，状态变化用同一图标的变体。唯一的文字例外是图标右侧两行上下行网速，它画在同一个状态项里，列宽固定。
 - **注释。** 用命名和结构表达意图，注释只留给代码说不出的原因。
 - **验证程序。** 放在 `spikes/`，结论写回 `docs/mlp.md`，对应模块落地后删除。
-- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|gain 包名 0.5|band 5 6|preset 平直|limiter on|panel show|mute output on|mute input on|mute 包名 on|brightness 显示器名 0.8|awake system 30|awake display 0|awake off>` 不经界面驱动正在运行的混音器和面板，面板尺寸可配合 `CGWindowListCopyWindowInfo` 读回。
+- **诊断。** `Trim --state` 向正在运行的 Trim 索要各模块的真实状态并打印。`Trim --snapshot-panel out.png` 把面板各状态离屏渲染成图。`Trim --do <mixer on|mixer quit-rival|gain 包名 0.5|band 5 6|preset 平直|limiter on|panel show|mute output on|mute input on|mute 包名 on|brightness 显示器名 0.8|awake system 30|awake display 0|awake off>` 不经界面驱动正在运行的混音器和面板，面板尺寸可配合 `CGWindowListCopyWindowInfo` 读回。
 - **音频回归。** 改 `Sources/AudioDSP` 后跑 `scripts/dsp-check.sh`。改混音引擎或 `MixerStore` 后跑 `scripts/mixer-check.sh`，它会放约 20 秒小音量测试音，结束时恢复混音开关。
 
 ## 已踩过的坑
@@ -43,6 +43,8 @@
 - 本机终端没有屏幕录制权限，`screencapture` 会失败，界面效果要请作者目视。往菜单栏放任何测试项之前，先用一句话说明它长什么样、会停留多久。
 - DDC 只允许正在运行的 Trim 这一个进程访问，并且每条命令后要留 50 毫秒。两个进程同时读写会让 `IOAVServiceReadI2C` 永久阻塞在内核里，通道要拔插显示器才能恢复。时序与校验和在 `Sources/DisplayDDC/ddc.c`。
 - 混音引擎的聚合设备带 `tapautostart`，`AudioDeviceStart` 返回成功后要等到有应用出声才运转。`--state` 里 `io=waiting` 且帧数为 0 是正常待命。
+- 声音重叠先查有没有第二个混音器。coreaudiod 日志里 `HALS_Client::AddMuter` 的 `Current muters` 会列出同时静音一个进程的所有 Tap。
+- `Timer` 和 `DispatchTime` 的时钟在休眠时停走。到某个时刻要发生的事用 `DispatchSource` 的 `wallDeadline`，或在心跳里比较 `Date()`。
 - 混音引擎空闲时必须回到待命。运转中的引擎会让 coreaudiod 持有 `PreventUserIdleSystemSleep`，用 `pmset -g assertions` 确认。
 - 音频进程对象的 `IsRunningOutput` 不发属性变更通知，由 `MixerStore` 的每秒心跳读取。
 - 私有聚合设备对创建它的进程自己可见，列输出设备时按 `MixerEngine.deviceUIDPrefix` 排除。私有 Tap 对其他进程不可见，外部读 `kAudioHardwarePropertyTapList` 得到 0。

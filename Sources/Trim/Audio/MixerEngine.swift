@@ -38,7 +38,6 @@ final class MixerEngine {
             apply(gains: plan)
             set(bands: bands)
             set(limiter: limiter)
-            try check(AudioDeviceStart(aggregate, ioProc), "启动音频处理")
         } catch {
             teardown()
             throw error
@@ -46,6 +45,14 @@ final class MixerEngine {
     }
 
     deinit { teardown() }
+
+    func start() throws {
+        try check(AudioDeviceStart(aggregate, ioProc), "启动音频处理")
+    }
+
+    func stop() {
+        if let ioProc { AudioDeviceStop(aggregate, ioProc) }
+    }
 
     var framesRendered: UInt64 { mixer.map(TrimMixerFramesRendered) ?? 0 }
 
@@ -107,10 +114,8 @@ final class MixerEngine {
 
     private func teardown() {
         overloadListener = nil
-        if let ioProc {
-            AudioDeviceStop(aggregate, ioProc)
-            AudioDeviceDestroyIOProcID(aggregate, ioProc)
-        }
+        stop()
+        if let ioProc { AudioDeviceDestroyIOProcID(aggregate, ioProc) }
         ioProc = nil
         if aggregate != kAudioObjectUnknown { AudioHardwareDestroyAggregateDevice(aggregate) }
         aggregate = AudioObjectID(kAudioObjectUnknown)

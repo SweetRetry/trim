@@ -73,6 +73,13 @@ enum Snapshot {
             ("保持唤醒页，关闭", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery, page: .awake))),
             ("保持唤醒页，不限时", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery,
                                                awake: AwakeState(mode: .system, duration: .unlimited, activity: .untilStopped), page: .awake))),
+            ("应用音量与均衡页，让给另一个混音器", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1),
+                                                              mixer: MixerState(phase: .yielding(to: MixerState.Rival(name: "FineTune", pid: 0))), displays: [laptop, monitor], status: battery, page: .mixer))),
+            ("主页，让给另一个混音器", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), input: live,
+                                                     mixer: MixerState(phase: .yielding(to: MixerState.Rival(name: "FineTune", pid: 0))), displays: [laptop, monitor], status: battery,
+                                                     awake: AwakeState(mode: .system, duration: .fourHours, activity: .until(Date().addingTimeInterval(4 * 3600 - 90)))))),
+            ("保持唤醒页，跨天", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery,
+                                              awake: AwakeState(mode: .system, duration: .fourHours, activity: .until(Calendar.current.startOfDay(for: Date()).addingTimeInterval(86_400 + 5400))), page: .awake))),
             ("设置页", AnyView(PanelContent(output: OutputState(devices: devices, currentID: 1), displays: [laptop, monitor], status: battery,
                                          opensAtLogin: true, mediaKeys: .needsPermission, page: .settings))),
             ("显示器发声，混音失败，Wi‑Fi 关", AnyView(PanelContent(

@@ -5,12 +5,14 @@ here=${0:a:h}
 tones=$(mktemp -d)
 player=${1:-${__CFBundleIdentifier:?pass the bundle id of the app this terminal runs in}}
 was=$(defaults read com.sweetretry.trim mixerEnabled 2>/dev/null || echo 0)
+limiter=$(defaults read com.sweetretry.trim limiterEnabled 2>/dev/null || echo 0)
 failed=0
 
 restore() {
     $trim --do gain $player 1
     $trim --do mute $player off
     $trim --do preset 平直
+    [[ $limiter == 1 ]] && $trim --do limiter on
     [[ $was == 1 ]] || $trim --do mixer off
 }
 trap restore EXIT

@@ -51,7 +51,7 @@ struct AudioSection: View {
                 NavigationRow(title: "应用音量与均衡", action: openMixer) {
                     Image(systemName: "slider.horizontal.3").font(.trimSymbol).frame(width: 20)
                 } trailing: {
-                    Text(mixerSummary).font(.trimDetail).foregroundStyle(mixerFailed ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    Text(mixerSummary).font(.trimDetail).foregroundStyle(mixerNeedsAttention ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                 }
             }
         }
@@ -83,9 +83,11 @@ struct AudioSection: View {
         .animation(Motion.spring, value: isMuted)
     }
 
-    private var mixerFailed: Bool {
-        if case .failed = mixer.phase { return true }
-        return false
+    private var mixerNeedsAttention: Bool {
+        switch mixer.phase {
+        case .failed, .yielding: true
+        case .off, .starting, .running: false
+        }
     }
 
     private var mixerSummary: String {
@@ -93,6 +95,7 @@ struct AudioSection: View {
         case .off: return "已关闭"
         case .starting: return "正在启动"
         case .failed: return "启动失败"
+        case .yielding(let rival): return "已让给 \(rival.name)"
         case .running:
             let playing = mixer.visibleApps.filter(\.isPlaying).count
             return mixer.presetName + (playing > 0 ? " · \(playing) 个应用" : "")

@@ -58,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func run(_ words: [String]) {
         switch (words.first, words.dropFirst().first, words.dropFirst(2).first) {
+        case ("mixer", "quit-rival", _): mixer.quitRival()
         case ("mixer", let on?, _): mixer.setEnabled(on == "on")
         case ("gain", let app?, let value?): mixer.setGain(app, Float(value) ?? 1)
         case ("band", let index?, let value?): mixer.setBand(Int(index) ?? 0, Float(value) ?? 0)
