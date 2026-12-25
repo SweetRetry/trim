@@ -5,6 +5,8 @@ struct Throughput: Equatable {
     var down: Double
     var up: Double
 
+    var labels: [String] { [Self.label(up) + "↑", Self.label(down) + "↓"] }
+
     static func label(_ bytesPerSecond: Double) -> String {
         let kilobytes = bytesPerSecond / 1024
         let (value, unit) = kilobytes < 1000 ? (kilobytes, "K") : (kilobytes / 1024, "M")

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreLocation
 import CoreWLAN
 import IOKit.ps
@@ -8,7 +9,8 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
     @Published private(set) var status: Status
     @Published private(set) var canReadNetworkName: Bool
     @Published private(set) var opensAtLogin = SMAppService.mainApp.status == .enabled
-    @Published private(set) var throughput: Throughput?
+    let throughput = CurrentValueSubject<Throughput?, Never>(nil)
+    var isPanelShown = false
 
     private let wifiClient = CWWiFiClient.shared()
     private let location = CLLocationManager()
@@ -32,7 +34,8 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
     }
 
     func refresh() {
-        status = Status(power: Self.readPower(), wifi: Self.readWiFi(wifiClient))
+        let current = Status(power: Self.readPower(), wifi: Self.readWiFi(wifiClient))
+        if current != status { status = current }
     }
 
     private func startSampling() {
@@ -44,7 +47,8 @@ final class StatusStore: NSObject, ObservableObject, CWEventDelegate, CLLocation
 
     private func sampleThroughput() {
         let now = NetworkCounters.read()
-        if let lastCounters { throughput = now.rate(since: lastCounters) }
+        if isPanelShown { objectWillChange.send() }
+        if let lastCounters { throughput.value = now.rate(since: lastCounters) }
         lastCounters = now
         samples += 1
     }

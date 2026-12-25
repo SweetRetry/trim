@@ -280,6 +280,7 @@ struct LevelSlider: View {
             }.onEnded { drag in
                 if isMuteTap(drag) { toggleMute?() }
             })
+            .overlay(ScrollAdjuster(value: value) { onChange(min($0, limit ?? 1)) }.allowsHitTesting(false))
         }
         .frame(height: height)
         .accessibilityElement()
@@ -294,6 +295,52 @@ struct LevelSlider: View {
 extension LevelSlider {
     private func isMuteTap(_ drag: DragGesture.Value) -> Bool {
         toggleMute != nil && drag.startLocation.x < height && abs(drag.translation.width) < 3
+    }
+}
+
+private struct ScrollAdjuster: NSViewRepresentable {
+    let value: Double
+    let onChange: (Double) -> Void
+
+    func makeNSView(context: Context) -> ScrollView { ScrollView() }
+
+    func updateNSView(_ view: ScrollView, context: Context) {
+        view.value = value
+        view.onChange = onChange
+    }
+
+    final class ScrollView: NSView {
+        var value = 0.0
+        var onChange: (Double) -> Void = { _ in }
+        private var level = 0.0
+        private var lastScroll: TimeInterval = 0
+        private var monitor: Any?
+
+        private static let pause: TimeInterval = 0.3
+        private static let trackpadTravel = 250.0
+        private static let wheelTravel = 25.0
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            monitor.map(NSEvent.removeMonitor)
+            monitor = window == nil ? nil : NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self, event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) else { return event }
+                self.adjust(by: event)
+                return nil
+            }
+        }
+
+        private func adjust(by event: NSEvent) {
+            guard event.momentumPhase.isEmpty else { return }
+            let towardsTopRight = event.scrollingDeltaY - event.scrollingDeltaX
+            let travel = event.hasPreciseScrollingDeltas ? Self.trackpadTravel : Self.wheelTravel
+            if event.timestamp - lastScroll > Self.pause { level = value }
+            lastScroll = event.timestamp
+            level = min(max(level + (event.isDirectionInvertedFromDevice ? -towardsTopRight : towardsTopRight) / travel, 0), 1)
+            onChange(level)
+        }
     }
 }
 

@@ -125,7 +125,7 @@ struct PanelView: View {
             mixer: mixer.state,
             displays: displays.displays,
             status: status.status,
-            throughput: status.throughput,
+            throughput: status.throughput.value,
             canReadNetworkName: status.canReadNetworkName,
             opensAtLogin: status.opensAtLogin,
             mediaKeys: mediaKeys.state,

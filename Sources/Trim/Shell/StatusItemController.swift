@@ -42,12 +42,10 @@ final class StatusItemController: NSObject {
     private let panel = PanelWindow(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let hosting = PanelHostingView(rootView: AnyView(EmptyView()))
     private let chrome = Chrome()
-    private let status: StatusStore
-    private let awake: AwakeStore
+    private let quickMenu: () -> NSMenu
     private let didShow: () -> Void
     private let didHide: () -> Void
     private var subscription: AnyCancellable?
-    private var appearanceObservation: NSKeyValueObservation?
     private var monitors: [Any] = []
     private var isShown = false
     private var contentSize = CGSize.zero
@@ -57,9 +55,8 @@ final class StatusItemController: NSObject {
     private static let screenMargin: CGFloat = 8
     private static let arrivalDrop: CGFloat = 6
 
-    init(status: StatusStore, awake: AwakeStore, panel content: some View, didShow: @escaping () -> Void, didHide: @escaping () -> Void) {
-        self.status = status
-        self.awake = awake
+    init(status: StatusStore, awake: AwakeStore, panel content: some View, quickMenu: @escaping () -> NSMenu, didShow: @escaping () -> Void, didHide: @escaping () -> Void) {
+        self.quickMenu = quickMenu
         self.didShow = didShow
         self.didHide = didHide
         super.init()
@@ -78,13 +75,12 @@ final class StatusItemController: NSObject {
 
         guard let button = item.button else { return }
         button.target = self
-        button.action = #selector(toggle)
+        button.action = #selector(clicked)
+        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.imagePosition = .imageOnly
-        subscription = status.$status.combineLatest(status.$throughput, awake.$state.map(\.isOn)).removeDuplicates { $0 == $1 }.sink { [weak self] in self?.render($0, $1, $2) }
-        appearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
-            guard let self else { return }
-            self.render(self.status.status, self.status.throughput, self.awake.state.isOn)
-        }
+        subscription = status.$status.combineLatest(status.throughput, awake.$state.map(\.isOn))
+            .removeDuplicates { $0.0 == $1.0 && $0.1?.labels == $1.1?.labels && $0.2 == $1.2 }
+            .sink { [weak self] in self?.render($0, $1, $2) }
     }
 
     private func render(_ status: Status, _ throughput: Throughput?, _ awake: Bool) {
@@ -97,8 +93,19 @@ final class StatusItemController: NSObject {
         if shown != isShown { toggle() }
     }
 
-    @objc private func toggle() {
+    @objc private func clicked() {
+        NSApp.currentEvent?.type == .rightMouseUp ? showQuickMenu() : toggle()
+    }
+
+    private func toggle() {
         isShown ? hide() : show()
+    }
+
+    private func showQuickMenu() {
+        if isShown { hide() }
+        item.menu = quickMenu()
+        item.button?.performClick(nil)
+        item.menu = nil
     }
 
     private func show() {

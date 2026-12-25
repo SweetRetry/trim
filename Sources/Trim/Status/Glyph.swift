@@ -14,7 +14,7 @@ enum Glyph {
 
     static func menuBarImage(_ status: Status, throughput: Throughput?, awake: Bool = false, size: CGFloat = 19) -> NSImage {
         guard let throughput else { return image(status, awake: awake, size: size) }
-        let lines = [Throughput.label(throughput.up) + "↑", Throughput.label(throughput.down) + "↓"]
+        let lines = throughput.labels
         let font = NSFont.monospacedDigitSystemFont(ofSize: size * 0.47, weight: .medium)
         let columnWidth = ["888K/s↑", "888M/s↑"].map { NSAttributedString(string: $0, attributes: [.font: font]).size().width }.max()!.rounded(.up)
         let gap = size * 0.3

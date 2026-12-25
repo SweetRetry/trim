@@ -32,11 +32,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             status: status,
             awake: awake,
             panel: PanelView(status: status, output: output, input: input, mixer: mixer, displays: displays, mediaKeys: mediaKeys, awake: awake, navigation: navigation),
+            quickMenu: { [unowned self] in
+                QuickMenu.make(awake: awake, input: input) { [unowned self] in
+                    navigation.page = .settings
+                    controller?.setShown(true)
+                }
+            },
             didShow: { [unowned self] in
+                status.isPanelShown = true
                 status.refresh()
                 output.refreshBatteries()
             },
-            didHide: { [unowned self] in navigation.page = .main }
+            didHide: { [unowned self] in
+                status.isPanelShown = false
+                navigation.page = .main
+            }
         )
         awake.didExpire = { [hud] in hud.show(symbol: "cup.and.heat.waves", message: "保持唤醒已结束") }
         exposureWatch = output.$state.map(\.exposure.isOver).removeDuplicates().dropFirst().filter { $0 }.sink { [hud] _ in
@@ -98,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let inputs = input.state.devices.map { device in
             "input \(device.id == input.state.currentID ? "*" : " ") \(device.name) uid=\(device.uid) muted=\(device.isMuted.map { String($0) } ?? "unsupported")"
         }
-        let network = "network " + (status.throughput.map { "down=\(Int($0.down))B/s up=\(Int($0.up))B/s" } ?? "warming") + " samples=\(status.samples)"
+        let network = "network " + (status.throughput.value.map { "down=\(Int($0.down))B/s up=\(Int($0.up))B/s" } ?? "warming") + " samples=\(status.samples)"
         let screens = displays.displays.map { display in
             "display \(display.name) control=\(display.control) brightness=\(display.brightness) volume=\(display.volume.map { String($0) } ?? "none")"
         }
