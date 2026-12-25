@@ -59,13 +59,33 @@ struct AwakeState: Equatable {
 
     var isOn: Bool { activity != .off }
 
-    var summary: String {
+    func summary(at now: Date) -> String {
         switch activity {
         case .off: "已关闭"
         case .untilStopped: modeLabel + " · 不限时"
-        case .until(let end): modeLabel + " · 到 " + end.formatted(date: .omitted, time: .shortened)
+        case .until(let end): modeLabel + " · 剩 " + Self.remaining(until: end, at: now)
+        }
+    }
+
+    func footnote(at now: Date) -> String {
+        switch activity {
+        case .off: "开启后，闲置和合盖都不会休眠。放进包里前记得关闭。"
+        case .untilStopped: "直到手动关闭，合盖也继续运行。"
+        case .until(let end): "剩 \(Self.remaining(until: end, at: now))，\(Self.clock(end, at: now)) 结束。合盖也继续运行。"
         }
     }
 
     private var modeLabel: String { mode == .display ? "亮屏" : "允许熄屏" }
+
+    private static func remaining(until end: Date, at now: Date) -> String {
+        let minutes = max(0, Int((end.timeIntervalSince(now) / 60 - 0.01).rounded(.up)))
+        let (hours, rest) = minutes.quotientAndRemainder(dividingBy: 60)
+        if hours == 0 { return "\(rest) 分钟" }
+        return rest == 0 ? "\(hours) 小时" : "\(hours) 小时 \(rest) 分"
+    }
+
+    private static func clock(_ end: Date, at now: Date) -> String {
+        let time = end.formatted(date: .omitted, time: .shortened)
+        return Calendar.current.isDate(end, inSameDayAs: now) ? time : "明天 " + time
+    }
 }

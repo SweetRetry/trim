@@ -46,6 +46,7 @@
 - 声音重叠先查有没有第二个混音器。coreaudiod 日志里 `HALS_Client::AddMuter` 的 `Current muters` 会列出同时静音一个进程的所有 Tap。
 - `Timer` 和 `DispatchTime` 的时钟在休眠时停走。到某个时刻要发生的事用 `DispatchSource` 的 `wallDeadline`，或在心跳里比较 `Date()`。
 - 混音引擎空闲时必须回到待命。运转中的引擎会让 coreaudiod 持有 `PreventUserIdleSystemSleep`，用 `pmset -g assertions` 确认。
+- 电源断言挡不住合盖休眠，`pmset -g log` 里记作 `Clamshell Sleep`。合盖标志由 `LidSleep.swift` 写入，进程退出时内核不会清它。powerd 用同一个标志维持外接屏合盖模式，并在完整唤醒和插拔时改写它，所以开启期间每秒重写，结束时按电源和外接屏交还。`AppleClamshellCausesSleep` 只在插拔和开合盖时刷新，核对写入看 `/usr/bin/log stream --predicate 'eventMessage CONTAINS "setClamShellSleepDisable"'`。
 - 音频进程对象的 `IsRunningOutput` 不发属性变更通知，由 `MixerStore` 的每秒心跳读取。
 - 私有聚合设备对创建它的进程自己可见，列输出设备时按 `MixerEngine.deviceUIDPrefix` 排除。私有 Tap 对其他进程不可见，外部读 `kAudioHardwarePropertyTapList` 得到 0。
 - 命令行工具链没有 SwiftUI 宏插件，`@State` 编译失败。视图局部状态用 `@StateObject`、`@GestureState` 或 `@AppStorage`。

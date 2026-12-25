@@ -10,10 +10,12 @@ struct AwakeRow: View {
             HStack(spacing: 8) {
                 IconToggle(symbol: "cup.and.heat.waves.fill", isOn: state.isOn) { setOn(!state.isOn) }
                     .help(state.isOn ? "结束保持唤醒" : "保持唤醒")
+                    .accessibilityLabel("保持唤醒")
+                    .accessibilityValue(state.isOn ? "开" : "关")
                 NavigationRow(title: "保持唤醒", action: open) {
                     EmptyView()
                 } trailing: {
-                    Text(state.summary).font(.trimDetail).monospacedDigit().foregroundStyle(.secondary)
+                    EveryMinute(of: state) { Text(state.summary(at: $0)).font(.trimDetail).monospacedDigit().foregroundStyle(.secondary) }
                 }
                 .help("选择唤醒方式与时长")
             }
@@ -50,7 +52,7 @@ struct AwakePage: View {
                 }
                 .padding(.top, 2)
             }
-            Text(footnote)
+            EveryMinute(of: state) { Text(state.footnote(at: $0)) }
                 .font(.trimDetail)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
@@ -58,12 +60,22 @@ struct AwakePage: View {
                 .padding(.horizontal, 8)
         }
     }
+}
 
-    private var footnote: String {
-        switch state.activity {
-        case .off: "开启后不再因闲置而休眠。合上屏幕仍会休眠。"
-        case .untilStopped: "直到手动关闭。合上屏幕仍会休眠。"
-        case .until(let end): "到 \(end.formatted(date: .omitted, time: .shortened)) 自动结束。合上屏幕仍会休眠。"
+private struct EveryMinute<Content: View>: View {
+    let state: AwakeState
+    @ViewBuilder let content: (Date) -> Content
+
+    init(of state: AwakeState, @ViewBuilder content: @escaping (Date) -> Content) {
+        self.state = state
+        self.content = content
+    }
+
+    var body: some View {
+        if case .until(let end) = state.activity {
+            TimelineView(.periodic(from: end.addingTimeInterval(-86_400), by: 60)) { content($0.date) }
+        } else {
+            content(.now)
         }
     }
 }

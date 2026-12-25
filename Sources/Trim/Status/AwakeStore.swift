@@ -3,10 +3,11 @@ import IOKit.pwr_mgt
 
 final class AwakeStore: ObservableObject {
     @Published private(set) var state: AwakeState
+    var didExpire: () -> Void = {}
 
     private let defaults = UserDefaults.standard
     private var held: (mode: AwakeMode, id: IOPMAssertionID)?
-    private var expiry: Timer?
+    private var heartbeat: DispatchSourceTimer?
 
     private static let modeKey = "awake.mode"
     private static let durationKey = "awake.duration"
@@ -17,6 +18,7 @@ final class AwakeStore: ObservableObject {
             mode: defaults.string(forKey: Self.modeKey).flatMap(AwakeMode.init) ?? .system,
             duration: (defaults.object(forKey: Self.durationKey) as? Int).flatMap(AwakeDuration.init) ?? .hour
         )
+        converge()
     }
 
     func setOn(_ on: Bool) {
@@ -44,12 +46,20 @@ final class AwakeStore: ObservableObject {
     private func converge() {
         hold(state.isOn ? state.mode : nil)
         if state.isOn && held == nil { state.activity = .off }
-        expiry?.invalidate()
-        expiry = nil
-        guard case .until(let end) = state.activity else { return }
-        let timer = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in self?.setOn(false) }
-        RunLoop.main.add(timer, forMode: .common)
-        expiry = timer
+        heartbeat?.cancel()
+        heartbeat = nil
+        guard state.isOn else { return LidSleep.handBackToSystem() }
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        timer.schedule(deadline: .now(), repeating: 1)
+        timer.setEventHandler { [weak self] in self?.expireOrKeepLidAwake() }
+        timer.resume()
+        heartbeat = timer
+    }
+
+    private func expireOrKeepLidAwake() {
+        guard case .until(let end) = state.activity, end <= Date() else { return LidSleep.prevent() }
+        setOn(false)
+        didExpire()
     }
 
     private func hold(_ mode: AwakeMode?) {

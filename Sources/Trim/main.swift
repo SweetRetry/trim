@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: StatusItemController?
     private var exposureWatch: AnyCancellable?
     private let stateRequests = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .main)
+    private let quitRequests = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         mediaKeys.handler = { [unowned self] in self.handle($0) }
@@ -23,6 +24,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? self.stateReport().write(to: StateReport.file, atomically: true, encoding: .utf8)
         }
         stateRequests.resume()
+        signal(SIGTERM, SIG_IGN)
+        quitRequests.setEventHandler { NSApp.terminate(nil) }
+        quitRequests.resume()
         Remote.listen { [unowned self] in self.run($0) }
         controller = StatusItemController(
             status: status,
@@ -34,9 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             didHide: { [unowned self] in navigation.page = .main }
         )
+        awake.didExpire = { [hud] in hud.show(symbol: "cup.and.heat.waves", message: "保持唤醒已结束") }
         exposureWatch = output.$state.map(\.exposure.isOver).removeDuplicates().dropFirst().filter { $0 }.sink { [hud] _ in
             hud.show(symbol: "ear.trianglebadge.exclamationmark", message: "今日高音量收听已超过 \(Exposure.dailyLimit / 60) 分钟")
         }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        awake.setOn(false)
     }
 
     private func handle(_ key: MediaKey) -> Bool {
